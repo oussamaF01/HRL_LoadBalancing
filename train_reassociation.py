@@ -64,27 +64,37 @@ def make_env(
 
     env = create_env(
         rng=rng,
-        n=1,  # legacy slice config index still needed by create_env()
+        n=1,
         multi_gnb=True,
         gnb_configs=gnb_configs,
         slots_per_step=slots_per_step,
         coverage_radius=250,
-        handover_hysteresis=0.0,   # easier first training
-        handover_ttt=1,            # immediate HO for first version
+        handover_hysteresis=0.0,
+        handover_ttt=1,
         outage_penalty=1.0,
         handover_penalty=0.1,
         use_mean_gnb_reward=True,
         verbose=False,
         max_episode_steps=max_episode_steps,
-    )
+        reward_mode="legacy",
 
+        alpha=0.8,
+        w_th=2.0,
+        w_q=1.0,
+        w_d=0.5,
+        w_ho=0.5,
+        w_pp=1.0,
+        w_sla=1.5,
+        w_out=3.0,
+        w_imb=1.0,
+    )
     # Add a small deterministic set of UEs near overlap/border zones
     # so the agent can actually learn reassociation decisions.
     env.reset(seed=seed)
 
     env.add_ue(x=150.0, y=20.0,  vx=0.0, vy=0.0, slice_type="eMBB")
     env.add_ue(x=140.0, y=140.0, vx=0.0, vy=0.0, slice_type="URLLC")
-    env.add_ue(x=280.0, y=20.0,  vx=0.0, vy=0.0, slice_type="mMTC")
+    env.add_ue(x=280.0, y=20.0,  vx=0.0, vy=0.0, slice_type="URLLC")
     env.add_ue(x=150.0, y=120.0, vx=0.0, vy=0.0, slice_type="eMBB")
 
     return Monitor(env)
@@ -170,6 +180,7 @@ def main():
         tensorboard_log=None,
         policy_kwargs=dict(net_arch=[128, 128]),
         seed=42,
+        device="cpu"
     )
 
     callback = TrainingLogger(check_freq=2000, verbose=1)

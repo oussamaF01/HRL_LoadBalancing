@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <vType id="car" accel="2.6" decel="4.5" sigma="0.5" length="5.0" minGap="2.5" maxSpeed="13.9"/>
+    <vType id="bus" accel="1.2" decel="3.5" sigma="0.4" length="12.0" minGap="3.0" maxSpeed="10.0"/>
+
+    <route id="east_north_loop" edges="h00 h10 h20 v30 v31 h22r h12r h02r v01r v00r"/>
+    <route id="west_south_loop" edges="v32r v31r h21r h11r v10r h00r v00 v01 h02 h12"/>
+    <route id="main_avenue" edges="h01 h11 h21 v31 v32 h23r h13r h03r"/>
+    <route id="diagonal_corner" edges="v00 v01 h02 h12 h22 v32 h23r h13r v12r v11r h01r"/>
+    <route id="bus_corner" edges="h00 h10 v20 v21 h22 v32 h23r v22r h12r h02r v01r v00r"/>
+
+    <vehicle id="veh0" type="car" route="east_north_loop" depart="0.0"/>
+    <person id="ped0" depart="0.0">
+        <walk edges="h00 h10 v20 v21 h22"/>
+    </person>
+    <vehicle id="veh1" type="car" route="west_south_loop" depart="1.0"/>
+    <vehicle id="veh2" type="bus" route="bus_corner" depart="2.0"/>
+    <person id="ped1" depart="2.0">
+        <walk edges="h23r h13r v12r v11r h01r"/>
+    </person>
+    <vehicle id="veh3" type="car" route="main_avenue" depart="3.0"/>
+    <vehicle id="veh4" type="car" route="diagonal_corner" depart="4.0"/>
+    <person id="ped2" depart="4.0">
+        <walk edges="v00 v01 v02 h03 h13"/>
+    </person>
+    <vehicle id="veh5" type="car" route="east_north_loop" depart="5.0"/>
+    <vehicle id="veh6" type="bus" route="bus_corner" depart="6.0"/>
+    <person id="ped3" depart="6.0">
+        <walk edges="v32r v31r h21r h11r h01r"/>
+    </person>
+    <vehicle id="veh7" type="car" route="west_south_loop" depart="7.0"/>
+    <vehicle id="veh8" type="car" route="main_avenue" depart="8.0"/>
+    <person id="ped4" depart="8.0">
+        <walk edges="h02 h12 h22 v32"/>
+    </person>
+    <vehicle id="veh9" type="car" route="diagonal_corner" depart="9.0"/>
+    <vehicle id="veh10" type="car" route="east_north_loop" depart="12.0"/>
+    <vehicle id="veh11" type="car" route="west_south_loop" depart="15.0"/>
+    <vehicle id="veh12" type="bus" route="bus_corner" depart="18.0"/>
+
+    <flow id="flow_east_north" type="car" route="east_north_loop" begin="20.0" end="1000.0" period="18.0"/>
+    <flow id="flow_west_south" type="car" route="west_south_loop" begin="25.0" end="1000.0" period="22.0"/>
+    <flow id="flow_main_avenue" type="car" route="main_avenue" begin="30.0" end="1000.0" period="20.0"/>
+    <flow id="flow_diagonal" type="car" route="diagonal_corner" begin="35.0" end="1000.0" period="24.0"/>
+    <flow id="flow_bus_corner" type="bus" route="bus_corner" begin="40.0" end="1000.0" period="60.0"/>
+</routes>

@@ -547,10 +547,10 @@ if __name__ == '__main__':
     from itertools import count
     import matplotlib.pyplot as plt
 
-    from slice_l1 import SliceL1eMBB, SliceL1mMTC
-    from slice_ran import SliceRANeMBB, SliceRANmMTC
-    from channel_models import SINRSelectiveFading, MCSCodeset
-    from schedulers import ProportionalFair
+    from ran.slice_l1 import SliceL1eMBB, SliceL1mMTC
+    from ran.slice_ran import SliceRANeMBB, SliceRANmMTC
+    from ran.channel_models import SINRSelectiveFading, MCSCodeset
+    from ran.schedulers import ProportionalFair
 
     rng = default_rng(seed=42)
 

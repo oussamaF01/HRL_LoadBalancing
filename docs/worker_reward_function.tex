@@ -1,0 +1,369 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\title{Slice-Aware Worker Reward for UE Reassociation}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Objective}
+
+The worker agent controls UE reassociation. At each worker step, the manager
+selects one UE and one mode, and the worker chooses whether the UE should stay
+on its current serving gNB or move to one of the candidate gNBs.
+
+The reward has two goals:
+\begin{enumerate}
+    \item solve the selected reassociation mode, such as throughput repair,
+    load offload, latency protection, reliability protection, or stability;
+    \item improve user experience according to the UE slice type, so that URLLC
+    prioritizes delay and reliability, eMBB prioritizes throughput, and mMTC
+    prioritizes stability and low queue pressure.
+\end{enumerate}
+
+\section{Worker Step Reward}
+
+Let $s$ denote the UE slice type. The worker reward at step $t$ is
+\begin{equation}
+\begin{aligned}
+r_t =
+&\; w_T \Delta T_t
++ w_\gamma \Delta \gamma_t
+- w_D \Delta D_t
+- w_H H_t
+- w_O O_t \\
+&+ w_P P_t
++ w_B B_t
++ w_U \Delta U_t^{(s)}
+- w_V V_t^{(s)} .
+\end{aligned}
+\end{equation}
+
+The current implementation uses
+\begin{equation}
+\begin{aligned}
+w_T &= 0.05, &
+w_\gamma &= 0.02, &
+w_D &= 0.05, &
+w_H &= 0.05, \\
+w_O &= 0.50, &
+w_P &= 1.00, &
+w_B &= 0.50, &
+w_U &= 2.00, &
+w_V &= 2.50 .
+\end{aligned}
+\end{equation}
+
+\section{Basic Improvement Terms}
+
+The throughput term is based on transmitted bits:
+\begin{equation}
+\Delta T_t = \frac{b_{t+1} - b_t}{10^5}.
+\end{equation}
+
+The SINR improvement is clipped for numerical stability:
+\begin{equation}
+\Delta \gamma_t =
+\operatorname{clip}
+\left(
+\gamma_{t+1} - \gamma_t,\,-10,\,10
+\right).
+\end{equation}
+
+The delay increase is also clipped:
+\begin{equation}
+\Delta D_t =
+\operatorname{clip}
+\left(
+D_{t+1} - D_t,\,-10,\,10
+\right).
+\end{equation}
+
+The outage flag is
+\begin{equation}
+O_t = 1 - c_{t+1},
+\end{equation}
+where $c_{t+1}=1$ if the UE is connected after the action, and $c_{t+1}=0$
+otherwise. The handover flag is
+\begin{equation}
+H_t =
+\begin{cases}
+1, & \text{if a handover is executed},\\
+0, & \text{otherwise}.
+\end{cases}
+\end{equation}
+
+\section{Mode Progress and Mode Bonus}
+
+The manager-selected worker mode defines a mode gain $G_t$ and a threshold
+$\theta_m$. The normalized progress term is
+\begin{equation}
+P_t =
+\operatorname{clip}
+\left(
+\frac{G_t}{\max(|\theta_m|,\epsilon)},\,-1,\,1
+\right),
+\end{equation}
+where $\epsilon$ is a small positive constant.
+
+The gain depends on the selected mode:
+\begin{equation}
+G_t =
+\begin{cases}
+b_{t+1} - b_t,
+& \text{throughput repair},\\
+L_t - L_{t+1},
+& \text{load offload},\\
+D_t - D_{t+1},
+& \text{latency protection},\\
+\gamma_{t+1} - \gamma_t,
+& \text{reliability protection},\\
+1 \text{ if serving gNB stays stable, else } -1,
+& \text{stability preserve}.
+\end{cases}
+\end{equation}
+
+The binary mode bonus is
+\begin{equation}
+B_t =
+\begin{cases}
+1, & \text{if the selected mode is satisfied},\\
+0, & \text{otherwise}.
+\end{cases}
+\end{equation}
+
+\section{Slice SLA Profiles}
+
+Each slice type has an SLA profile:
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Slice & $T_{\min}^{(s)}$ & $D_{\max}^{(s)}$ & $\gamma_{\min}^{(s)}$ & $Q_{\max}^{(s)}$ \\
+\midrule
+eMBB  & $1{,}000{,}000$ bps & $50$ steps  & $0$ dB  & $1{,}000{,}000$ bits \\
+URLLC & $250{,}000$ bps     & $5$ steps   & $5$ dB  & $100{,}000$ bits \\
+mMTC  & $50{,}000$ bps      & $100$ steps & $-5$ dB & $250{,}000$ bits \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Slice QoE Utility}
+
+The slice utility $U^{(s)}$ is computed from normalized scores. Throughput,
+delay, queue, and SINR scores are
+\begin{equation}
+S_T =
+\operatorname{clip}
+\left(
+\frac{T}{T_{\min}^{(s)}}, 0, 1
+\right),
+\end{equation}
+
+\begin{equation}
+S_D =
+1 -
+\operatorname{clip}
+\left(
+\frac{D}{D_{\max}^{(s)}}, 0, 1
+\right),
+\end{equation}
+
+\begin{equation}
+S_Q =
+1 -
+\operatorname{clip}
+\left(
+\frac{Q}{Q_{\max}^{(s)}}, 0, 1
+\right),
+\end{equation}
+
+\begin{equation}
+S_\gamma =
+\operatorname{clip}
+\left(
+\frac{\gamma - \gamma_{\mathrm{disc}}}
+{\gamma_{\min}^{(s)} - \gamma_{\mathrm{disc}}},
+0, 1
+\right),
+\end{equation}
+where $\gamma_{\mathrm{disc}}$ is the disconnection SINR value used by the
+environment.
+
+The slice utility improvement is
+\begin{equation}
+\Delta U_t^{(s)} =
+\operatorname{clip}
+\left(
+U_{t+1}^{(s)} - U_t^{(s)}, -1, 1
+\right).
+\end{equation}
+
+For URLLC, delay and reliability dominate:
+\begin{equation}
+U^{(\mathrm{URLLC})}
+=
+c
+\left(
+0.45 S_D
++ 0.35 S_\gamma
++ 0.15 S_Q
++ 0.05 S_T
+\right).
+\end{equation}
+
+For eMBB, throughput dominates:
+\begin{equation}
+U^{(\mathrm{eMBB})}
+=
+c
+\left(
+0.55 S_T
++ 0.20 S_Q
++ 0.15 S_\gamma
++ 0.10 S_D
+\right).
+\end{equation}
+
+For mMTC, queue pressure and delay dominate:
+\begin{equation}
+U^{(\mathrm{mMTC})}
+=
+c
+\left(
+0.40 S_Q
++ 0.30 S_D
++ 0.20 S_\gamma
++ 0.10 S_T
+\right).
+\end{equation}
+
+\section{Slice Violation Penalty}
+
+SLA violations are converted into normalized excess terms:
+\begin{equation}
+E_D =
+\frac{\max(0, D - D_{\max}^{(s)})}
+{\max(D_{\max}^{(s)}, 1)},
+\end{equation}
+
+\begin{equation}
+E_Q =
+\frac{\max(0, Q - Q_{\max}^{(s)})}
+{\max(Q_{\max}^{(s)}, 1)},
+\end{equation}
+
+\begin{equation}
+E_\gamma =
+\frac{\max(0, \gamma_{\min}^{(s)} - \gamma)}
+{20},
+\end{equation}
+
+\begin{equation}
+E_T =
+\frac{\max(0, T_{\min}^{(s)} - T)}
+{\max(T_{\min}^{(s)}, 1)}.
+\end{equation}
+
+The final violation penalty is clipped:
+\begin{equation}
+V_t^{(s)}
+=
+\operatorname{clip}
+\left(
+\alpha_D^{(s)}E_D
++ \alpha_\gamma^{(s)}E_\gamma
++ \alpha_O^{(s)}O_t
++ \alpha_Q^{(s)}E_Q
++ \alpha_T^{(s)}E_T,
+0, 3
+\right).
+\end{equation}
+
+For URLLC:
+\begin{equation}
+V_t^{(\mathrm{URLLC})}
+=
+\operatorname{clip}
+\left(
+0.45E_D
++ 0.30E_\gamma
++ 0.15O_t
++ 0.10E_Q,
+0, 3
+\right).
+\end{equation}
+
+For eMBB:
+\begin{equation}
+V_t^{(\mathrm{eMBB})}
+=
+\operatorname{clip}
+\left(
+0.45E_T
++ 0.25E_Q
++ 0.20O_t
++ 0.10E_\gamma,
+0, 3
+\right).
+\end{equation}
+
+For mMTC:
+\begin{equation}
+V_t^{(\mathrm{mMTC})}
+=
+\operatorname{clip}
+\left(
+0.45E_Q
++ 0.25O_t
++ 0.20E_D
++ 0.10E_\gamma,
+0, 3
+\right).
+\end{equation}
+
+\section{Success Logic}
+
+The worker does not receive a clean success only because the selected mode
+improves. The final state must also respect the hard slice constraints.
+
+For URLLC, success requires
+\begin{equation}
+D \leq D_{\max}^{(\mathrm{URLLC})},
+\quad
+\gamma \geq \gamma_{\min}^{(\mathrm{URLLC})},
+\quad
+Q \leq Q_{\max}^{(\mathrm{URLLC})},
+\quad
+c = 1.
+\end{equation}
+
+This prevents the agent from receiving a successful terminal outcome while
+still violating a low-latency or reliability SLA. For eMBB, the hard success
+condition is connection availability, while throughput pressure is handled by
+the utility and violation penalty. For mMTC, the hard success condition also
+requires the queue to stay below the mMTC queue limit.
+
+\section{Interpretation}
+
+The reward now combines two layers:
+\begin{itemize}
+    \item \textbf{Mode layer:} did reassociation solve the manager-selected
+    problem?
+    \item \textbf{Slice QoE layer:} did the action improve the user experience
+    required by this slice type?
+\end{itemize}
+
+Therefore, a reassociation action that improves generic throughput can still be
+bad for URLLC if it increases delay or violates the SINR target. Likewise, an
+action that only slightly changes throughput can be valuable for URLLC if it
+keeps delay under the SLA and improves reliability.
+
+\end{document}

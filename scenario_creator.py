@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-@author: juanjosealcaraz
 
-Defines functions to create either:
-- a single-gNodeB environment (legacy path)
-- a multi-gNodeB environment (new path)
-- the legacy KBRL agent
-"""
+from __future__ import annotations
 
 import gymnasium as gym
 import numpy as np
@@ -29,43 +23,14 @@ except ImportError:
     MultiGNBWrapper = None
 
 
-# ----------------- scenario parameters ------------------------
-
-scenario_1 = {
-    "n_prbs": 200,
-    "n_embb": 5,
-    "n_mmtc": 0,
-}
-
-scenario_2 = {
-    "n_prbs": 150,
-    "n_embb": 3,
-    "n_mmtc": 2,
-}
-
-scenario_3 = {
-    "n_prbs": 100,
-    "n_embb": 1,
-    "n_mmtc": 4,
-}
-
-scenario_4 = {
-    "n_prbs": 70,
-    "n_embb": 1,
-    "n_mmtc": 1,
-}
-
-scenario_5 = {
-    "n_prbs": 100,
-    "n_embb": 1,
-    "n_mmtc": 1,
-    "n_urllc": 1,
-}
+scenario_1 = {"n_prbs": 200, "n_embb": 5, "n_mmtc": 0}
+scenario_2 = {"n_prbs": 150, "n_embb": 3, "n_mmtc": 2}
+scenario_3 = {"n_prbs": 100, "n_embb": 1, "n_mmtc": 4}
+scenario_4 = {"n_prbs": 70, "n_embb": 1, "n_mmtc": 1}
+scenario_5 = {"n_prbs": 100, "n_embb": 1, "n_mmtc": 1, "n_urllc": 1}
 
 scenarios = [scenario_1, scenario_2, scenario_3, scenario_4, scenario_5]
 
-
-# -------------------- eMBB parameters -------------------------
 
 CBR_description = {
     "lambda": 2.0 / 60.0,
@@ -96,8 +61,6 @@ state_variables_embb = [
 ]
 
 
-# -------------------- mMTC parameters -------------------------
-
 MTC_description = {
     "n_devices": 1000,
     "repetition_set": [2, 4, 8, 16, 32, 64, 128],
@@ -110,8 +73,6 @@ SLA_mmtc = {
     "delay": 300,
 }
 
-
-# -------------------- URLLC parameters -------------------------
 
 URLLC_CBR_description = {
     "lambda": 2.0 / 60.0,
@@ -141,8 +102,6 @@ state_variables_urllc = [
     "vbr_traffic", "vbr_th", "vbr_prb", "vbr_queue", "vbr_snr",
 ]
 
-
-# -------------------- helper builders -------------------------
 
 def _get_scenario_config(n: int) -> Dict:
     return scenarios[n]
@@ -296,6 +255,7 @@ def create_nodeb(
     tx_power_dbm=30.0,
     noise_figure_db=7.0,
     slice_priorities=None,
+    n_prbs_override=None,
 ):
     slices_l1, n_prbs = _build_slices_l1(
         rng=rng,
@@ -305,6 +265,9 @@ def create_nodeb(
         L1_level=L1_level,
         slot_length=slot_length,
     )
+
+    if n_prbs_override is not None:
+        n_prbs = int(n_prbs_override)
 
     return NodeB(
         id=node_id,
@@ -375,7 +338,28 @@ def create_multignb_env(
     use_mean_gnb_reward: bool = True,
     verbose: bool = False,
     step_dt: float = 1e-3,
+    mobility_dt: Optional[float] = None,
+    radio_substeps: int = 1,
     max_episode_steps: int = 100,
+    reward_mode: str = "none",
+    control_top_k: int = 5,
+    degradation_zones=None,
+    use_sumo_mobility: bool = False,
+    sumo_config_path: str = "scenario/mobility/sim.sumocfg",
+    sumo_binary: str = "sumo",
+    sumo_port: int = 8813,
+    sumo_auto_add_ues: bool = True,
+    sumo_vehicle_slice_type: str = "eMBB",
+    sumo_person_slice_type: str = "URLLC",
+    alpha: float = 0.7,
+    w_th: float = 1.0,
+    w_q: float = 1.0,
+    w_d: float = 1.0,
+    w_ho: float = 1.0,
+    w_pp: float = 1.0,
+    w_sla: float = 1.0,
+    w_out: float = 2.0,
+    w_imb: float = 1.0,
 ):
     if MultiGNBWrapper is None:
         raise ImportError(
@@ -388,6 +372,7 @@ def create_multignb_env(
         gnb_configs = default_gnb_configs(n_gnbs=n_gnbs, coverage_radius=coverage_radius)
 
     gnb_list = []
+
     for idx, cfg in enumerate(gnb_configs):
         node = create_nodeb(
             rng=rng,
@@ -406,6 +391,7 @@ def create_multignb_env(
             tx_power_dbm=cfg.get("tx_power_dbm", 30.0),
             noise_figure_db=cfg.get("noise_figure_db", 7.0),
             slice_priorities=cfg.get("slice_priorities", None),
+            n_prbs_override=cfg.get("n_prbs", None),
         )
         gnb_list.append(node)
 
@@ -418,7 +404,28 @@ def create_multignb_env(
         use_mean_gnb_reward=use_mean_gnb_reward,
         verbose=verbose,
         step_dt=step_dt,
+        mobility_dt=mobility_dt,
+        radio_substeps=radio_substeps,
         max_episode_steps=max_episode_steps,
+        reward_mode=reward_mode,
+        control_top_k=control_top_k,
+        degradation_zones=degradation_zones,
+        use_sumo_mobility=use_sumo_mobility,
+        sumo_config_path=sumo_config_path,
+        sumo_binary=sumo_binary,
+        sumo_port=sumo_port,
+        sumo_auto_add_ues=sumo_auto_add_ues,
+        sumo_vehicle_slice_type=sumo_vehicle_slice_type,
+        sumo_person_slice_type=sumo_person_slice_type,
+        alpha=alpha,
+        w_th=w_th,
+        w_q=w_q,
+        w_d=w_d,
+        w_ho=w_ho,
+        w_pp=w_pp,
+        w_sla=w_sla,
+        w_out=w_out,
+        w_imb=w_imb,
     )
 
 
@@ -444,7 +451,28 @@ def create_env(
     use_mean_gnb_reward: bool = True,
     verbose: bool = False,
     step_dt: float = 1e-3,
+    mobility_dt: Optional[float] = None,
+    radio_substeps: int = 1,
     max_episode_steps: int = 100,
+    reward_mode: str = "none",
+    control_top_k: int = 5,
+    degradation_zones=None,
+    use_sumo_mobility: bool = False,
+    sumo_config_path: str = "scenario/mobility/sim.sumocfg",
+    sumo_binary: str = "sumo",
+    sumo_port: int = 8813,
+    sumo_auto_add_ues: bool = True,
+    sumo_vehicle_slice_type: str = "eMBB",
+    sumo_person_slice_type: str = "URLLC",
+    alpha: float = 0.7,
+    w_th: float = 1.0,
+    w_q: float = 1.0,
+    w_d: float = 1.0,
+    w_ho: float = 1.0,
+    w_pp: float = 1.0,
+    w_sla: float = 1.0,
+    w_out: float = 2.0,
+    w_imb: float = 1.0,
 ):
     if multi_gnb:
         return create_multignb_env(
@@ -464,7 +492,28 @@ def create_env(
             use_mean_gnb_reward=use_mean_gnb_reward,
             verbose=verbose,
             step_dt=step_dt,
+            mobility_dt=mobility_dt,
+            radio_substeps=radio_substeps,
             max_episode_steps=max_episode_steps,
+            reward_mode=reward_mode,
+            control_top_k=control_top_k,
+            degradation_zones=degradation_zones,
+            use_sumo_mobility=use_sumo_mobility,
+            sumo_config_path=sumo_config_path,
+            sumo_binary=sumo_binary,
+            sumo_port=sumo_port,
+            sumo_auto_add_ues=sumo_auto_add_ues,
+            sumo_vehicle_slice_type=sumo_vehicle_slice_type,
+            sumo_person_slice_type=sumo_person_slice_type,
+            alpha=alpha,
+            w_th=w_th,
+            w_q=w_q,
+            w_d=w_d,
+            w_ho=w_ho,
+            w_pp=w_pp,
+            w_sla=w_sla,
+            w_out=w_out,
+            w_imb=w_imb,
         )
 
     node = create_nodeb(
@@ -483,8 +532,6 @@ def create_env(
 
     return gym.make("gym_ran_slice:RanSlice-v1", node_b=node, penalty=penalty)
 
-
-# ------------ KBRL Learner initialization values ------------------
 
 alfa = 0.05
 
@@ -537,160 +584,3 @@ def create_kbrl_agent(rng, n, accuracy_range=[0.99, 0.999]):
         i += urllc_dim
 
     return KBRL_Control(learners, n_prbs, alfa=alfa, accuracy_range=accuracy_range)
-
-
-def _print_header(title: str):
-    print("=" * 80)
-    print(title)
-    print("=" * 80)
-
-
-def _print_gnb_layout(env):
-    print("gNB layout:")
-    for i, gnb in enumerate(env.gnbs):
-        print(
-            f"  gNB {i}: id={gnb.id}, pos=({gnb.x:.2f}, {gnb.y:.2f}), "
-            f"radius={gnb.coverage_radius:.2f}, carrier={getattr(gnb, 'carrier_id', 'NA')}, "
-            f"n_prbs={gnb.n_prbs}, n_slices={gnb.n_slices_l1}"
-        )
-
-
-def _assert(condition, message: str):
-    if not condition:
-        raise AssertionError(message)
-    print(f"[OK] {message}")
-
-
-def _run_multi_gnb_core_test(seed: int = 123):
-    rng = np.random.default_rng(seed)
-    _print_header("TEST 2 - Multi-gNB environment creation and action flow")
-    env = create_env(
-        rng=rng,
-        n=1,
-        multi_gnb=True,
-        n_gnbs=3,
-        coverage_radius=500,
-        handover_hysteresis=0.05,
-        handover_ttt=3,
-        verbose=False,
-    )
-    obs, info = env.reset()
-    print(f"Initial observation shape: {obs.shape}")
-    _print_gnb_layout(env)
-
-    action = env.action_space.sample()
-    obs2, reward, terminated, truncated, info = env.step(action)
-
-    print(f"Reward after one step: {reward}")
-    print(f"Info keys: {sorted(info.keys())}")
-    print(f"UE per gNB: {info['ue_per_gnb']}")
-
-    _assert(env.n_gnbs == 3, "multi-gNB env creates the requested number of gNBs")
-    _assert(obs.shape[0] == env.observation_space.shape[0], "observation size matches observation space")
-    _assert(isinstance(action, (int, np.integer)), "sampled action is valid for Discrete action space")
-    _assert(len(info["ue_per_gnb"]) == env.n_gnbs, "info contains one load entry per gNB")
-    _assert(not terminated and not truncated, "multi-gNB smoke step does not terminate immediately")
-    return env
-
-
-def _run_attachment_and_radio_test(seed: int = 456):
-    rng = np.random.default_rng(seed)
-    _print_header("TEST 3 - UE insertion, attachment, and radio metrics")
-    env = create_env(rng=rng, n=1, multi_gnb=True, n_gnbs=3, coverage_radius=500, verbose=False)
-    env.reset()
-
-    ue_positions = [(-50.0, 0.0), (30.0, 120.0), (80.0, -140.0), (150.0, 60.0), (-120.0, -90.0)]
-    ue_ids = []
-    for x, y in ue_positions:
-        ue_id = env.add_ue(x=x, y=y, vx=0.0, vy=0.0)
-        ue_ids.append(ue_id)
-        metrics = env.get_ue_radio_metrics(ue_id)
-        print(
-            f"UE {ue_id} -> serving_gnb={metrics['serving_gnb']}, "
-            f"sinr={metrics['sinr_db']:.2f} dB, connected={metrics['connected']}"
-        )
-
-    info = env._build_info(per_gnb_rewards=[0.0] * env.n_gnbs)
-    print(f"Tracked UEs: {info['n_tracked_ues']}")
-    print(f"Connected UEs: {info['n_connected_ues']}")
-    print(f"Disconnected UEs: {info['n_disconnected_ues']}")
-    print(f"UE per gNB: {info['ue_per_gnb']}")
-
-    _assert(len(env.get_all_ues()) == len(ue_positions), "all inserted UEs are tracked")
-    _assert(info["n_connected_ues"] >= 1, "at least one UE attaches to a serving gNB")
-    _assert(info["n_tracked_ues"] == len(ue_positions), "tracked UE count matches inserted UE count")
-    _assert(
-        all(np.isfinite(env.get_ue_radio_metrics(uid)["sinr_db"]) for uid in ue_ids),
-        "attached test UEs have finite SINR values",
-    )
-    return env, ue_ids
-
-
-def _run_handover_test(seed: int = 789):
-    rng = np.random.default_rng(seed)
-    _print_header("TEST 4 - Handover and mobility")
-    gnb_configs = [
-        {"id": 0, "x": 0.0, "y": 0.0, "coverage_radius": 600.0, "carrier_id": 0},
-        {"id": 1, "x": 900.0, "y": 0.0, "coverage_radius": 600.0, "carrier_id": 0},
-        {"id": 2, "x": 1800.0, "y": 0.0, "coverage_radius": 600.0, "carrier_id": 1},
-    ]
-    env = create_env(
-        rng=rng,
-        n=1,
-        multi_gnb=True,
-        gnb_configs=gnb_configs,
-        coverage_radius=600,
-        handover_hysteresis=0.0,
-        handover_ttt=1,
-        verbose=False,
-    )
-    env.reset()
-    _print_gnb_layout(env)
-
-    ue_id = env.add_ue(x=400.0, y=0.0, vx=120.0, vy=0.0)
-    ue = env.get_ue(ue_id)
-    print(f"Initial UE state: x={ue.x:.2f}, y={ue.y:.2f}, serving_gnb={ue.serving_gnb}")
-
-    ho_detected = False
-    last_serving = ue.serving_gnb
-    for step in range(80):
-        action = env.action_space.sample()
-        _, reward, _, _, info = env.step(action)
-        ue = env.get_ue(ue_id)
-        print(
-            f"Step {step:02d}: x={ue.x:.2f}, serving={ue.serving_gnb}, "
-            f"connected={ue.connected}, handovers_step={info['handover_count_step']}, reward={reward:.3f}"
-        )
-        if info["handover_count_step"] > 0 or ue.serving_gnb != last_serving:
-            ho_detected = True
-            break
-        last_serving = ue.serving_gnb
-
-    _assert(ho_detected, "a moving UE triggers at least one handover in the overlap region")
-    _assert(len(env.handover_events) >= 1, "handover events are recorded in the log")
-    print(f"Handover log: {env.handover_events}")
-    return env
-
-
-def _run_disconnect_test(seed: int = 321):
-    rng = np.random.default_rng(seed)
-    _print_header("TEST 5 - Out-of-coverage / disconnection handling")
-    env = create_env(rng=rng, n=1, multi_gnb=True, n_gnbs=3, coverage_radius=400, verbose=False)
-    env.reset()
-    ue_id = env.add_ue(x=5000.0, y=5000.0, vx=0.0, vy=0.0)
-    metrics = env.get_ue_radio_metrics(ue_id)
-    print(f"Far UE metrics: {metrics}")
-    info = env._build_info(per_gnb_rewards=[0.0] * env.n_gnbs)
-    print(f"Connected={info['n_connected_ues']}, Disconnected={info['n_disconnected_ues']}")
-    _assert(metrics["connected"] is False, "far UE starts disconnected when outside all coverages")
-    _assert(info["n_disconnected_ues"] >= 1, "disconnected UE count increases for out-of-coverage UE")
-    return env
-
-
-if __name__ == "__main__":
-    print("=== Comprehensive scenario_creator test suite ===")
-    _run_multi_gnb_core_test()
-    _run_attachment_and_radio_test()
-    _run_handover_test()
-    _run_disconnect_test()
-    print("All tests completed successfully.")

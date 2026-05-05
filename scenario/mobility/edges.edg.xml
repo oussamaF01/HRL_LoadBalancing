@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edges>
+    <edge id="h00" from="n00" to="n10" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h00r" from="n10" to="n00" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h10" from="n10" to="n20" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h10r" from="n20" to="n10" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h20" from="n20" to="n30" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h20r" from="n30" to="n20" priority="1" numLanes="1" speed="13.9"/>
+
+    <edge id="h01" from="n01" to="n11" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h01r" from="n11" to="n01" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h11" from="n11" to="n21" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h11r" from="n21" to="n11" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h21" from="n21" to="n31" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h21r" from="n31" to="n21" priority="1" numLanes="1" speed="13.9"/>
+
+    <edge id="h02" from="n02" to="n12" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h02r" from="n12" to="n02" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h12" from="n12" to="n22" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h12r" from="n22" to="n12" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h22" from="n22" to="n32" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h22r" from="n32" to="n22" priority="1" numLanes="1" speed="13.9"/>
+
+    <edge id="h03" from="n03" to="n13" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h03r" from="n13" to="n03" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h13" from="n13" to="n23" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h13r" from="n23" to="n13" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h23" from="n23" to="n33" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="h23r" from="n33" to="n23" priority="1" numLanes="1" speed="13.9"/>
+
+    <edge id="v00" from="n00" to="n01" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v00r" from="n01" to="n00" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v01" from="n01" to="n02" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v01r" from="n02" to="n01" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v02" from="n02" to="n03" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v02r" from="n03" to="n02" priority="1" numLanes="1" speed="13.9"/>
+
+    <edge id="v10" from="n10" to="n11" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v10r" from="n11" to="n10" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v11" from="n11" to="n12" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v11r" from="n12" to="n11" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v12" from="n12" to="n13" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v12r" from="n13" to="n12" priority="1" numLanes="1" speed="13.9"/>
+
+    <edge id="v20" from="n20" to="n21" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v20r" from="n21" to="n20" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v21" from="n21" to="n22" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v21r" from="n22" to="n21" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v22" from="n22" to="n23" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v22r" from="n23" to="n22" priority="1" numLanes="1" speed="13.9"/>
+
+    <edge id="v30" from="n30" to="n31" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v30r" from="n31" to="n30" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v31" from="n31" to="n32" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v31r" from="n32" to="n31" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v32" from="n32" to="n33" priority="1" numLanes="1" speed="13.9"/>
+    <edge id="v32r" from="n33" to="n32" priority="1" numLanes="1" speed="13.9"/>
+</edges>

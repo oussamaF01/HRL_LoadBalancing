@@ -27,11 +27,16 @@ Rmax = 2 # Km (cell range)
 F = 9 # Noise Figure in dB
 radius = 1/2
 
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[0]
+DATASET_DIR = PROJECT_ROOT / "datasets"
+print("Dataset directory:", DATASET_DIR)
 FILESNAMES = [
-    './datasets/fading_trace_EPA_3kmph.csv', 
-    './datasets/fading_trace_ETU_3kmph.csv', 
-    './datasets/fading_trace_EVA_60kmph.csv'
-    ]
+    DATASET_DIR / "fading_trace_EPA_3kmph.csv",     
+    DATASET_DIR / "fading_trace_ETU_3kmph.csv",
+    DATASET_DIR / "fading_trace_EVA_60kmph.csv",
+]
 
 def sigmoid(x, x0 = 0, k = 1):
     y = 1 / (1 + np.exp(-k*(x-x0)))
@@ -199,7 +204,7 @@ class SNRGenerator:
     '''
     Generates sequence of SNR values from a dataset considering average fading over the spectrum
     '''
-    def __init__(self, rng, filename = './datasets/srslte_v19.03.csv', user_ids = None, powers = None):
+    def __init__(self, rng, filename = DATASET_DIR / "srslte_v19.03.csv", user_ids = None, powers = None):
         # random number generator
         self.rng = rng
 
@@ -258,7 +263,7 @@ class MCSCodeset:
     '''
     Generates the response of the Modulation and Coding Scheme under a given SNR
     '''
-    def __init__(self, filename = './datasets/mcs_codeset.csv'):
+    def __init__(self, filename=DATASET_DIR / "mcs_codeset.csv"):
         df = pd.read_csv(filename)
         self.rate = df[["rate"]].to_numpy().flatten()
         self.snr = df[["snr"]].to_numpy().flatten()

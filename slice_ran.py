@@ -177,7 +177,7 @@ class SliceRANmMTC:
         for i in range(self.n_devices):
             repetitions = self.rng.choice(self.repetition_set)
             self.period[i] = self.rng.choice(self.period_set)
-            self.t_to_arrival[i] = 1 + self.rng.choice(np.arange(self.period[i]))
+            self.t_to_arrival[i] = 1 + int(self.rng.integers(0, self.period[i]))
             self.devices.append(MTCdevice(i, repetitions, self.id))
 
     def slot(self):

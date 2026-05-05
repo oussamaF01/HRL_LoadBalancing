@@ -1,0 +1,2 @@
+n_steps,mean_system_throughput_bps,peak_system_throughput_bps,mean_ue_throughput_bps,mean_queue_bits,legacy_mean_wait_steps,legacy_p95_wait_steps_over_time,mean_packet_delay_steps,p95_packet_delay_steps_over_time,mean_connected_ues,final_connected_ues,final_disconnected_ues,mean_sinr_db
+300,33722211.195934,52988255.37540809,6744442.239186799,44481.384,150.5,150.5,10.4802978947118,42.04581749049428,3.3633333333333333,1,4,51.5318800881504
