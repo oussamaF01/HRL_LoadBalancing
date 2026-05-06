@@ -1,0 +1,49 @@
+{
+  "city": "berlin_mitte",
+  "bbox": "13.3990,52.5165,13.4105,52.5235",
+  "sumo_config_path": "scenario/mobility/berlin_mitte/sim.sumocfg",
+  "sumo_net_path": "scenario/mobility/berlin_mitte/berlin_mitte.net.xml",
+  "n_ues": 80,
+  "slices": [
+    {
+      "type": "eMBB",
+      "count": 4
+    }
+  ],
+  "gnb_positions": [
+    [
+      255.59,
+      247.268
+    ],
+    [
+      766.77,
+      247.268
+    ],
+    [
+      255.59,
+      741.803
+    ],
+    [
+      766.77,
+      741.803
+    ]
+  ],
+  "coverage_radius": [
+    388.497,
+    388.497,
+    388.497,
+    388.497
+  ],
+  "carrier_ids": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "max_prbs_per_gnb": [
+    150,
+    150,
+    150,
+    150
+  ]
+}

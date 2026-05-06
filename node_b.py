@@ -24,6 +24,7 @@ class NodeB:
         bandwidth_hz=20e6,
         tx_power_dbm=30.0,
         noise_figure_db=7.0,
+        shadowing_std_db=0.0,
         slice_priorities=None,
     ):
         """
@@ -42,6 +43,8 @@ class NodeB:
             bandwidth_hz: bandwidth in Hz
             tx_power_dbm: transmit power in dBm
             noise_figure_db: receiver noise figure in dB
+            shadowing_std_db: standard deviation for extra random log-normal
+                shadowing. Keep 0 when using trace-driven fading/shadowing.
         """
         self.id = id
         self.x = x
@@ -59,6 +62,7 @@ class NodeB:
         self.bandwidth_hz = bandwidth_hz
         self.tx_power_dbm = tx_power_dbm
         self.noise_figure_db = noise_figure_db
+        self.shadowing_std_db = float(shadowing_std_db)
 
         # Pre-calculate hexagon vertices for visualization
         self.vertices = self._calculate_hexagon_vertices()
@@ -203,8 +207,13 @@ class NodeB:
         # Add a mild frequency correction so 3.5 GHz is slightly harsher.
         path_loss_db = 128.1 + 37.6 * np.log10(d_km) + 20.0 * np.log10(f_ghz / 2.0)
 
-        # Optional log-normal shadowing
-        shadowing_db = np.random.normal(0.0, 6.0)
+        # Optional log-normal shadowing. The dense SUMO scenario uses the
+        # CSV fading traces in MultiGNBWrapper, so this defaults to 0.
+        shadowing_db = (
+            np.random.normal(0.0, self.shadowing_std_db)
+            if self.shadowing_std_db > 0.0
+            else 0.0
+        )
 
         # Optional minimum coupling loss clamp
         path_loss_db = max(path_loss_db + shadowing_db, 70.0)
@@ -526,10 +535,17 @@ class NodeB:
         return None
 
     def attach_ue(self, ue):
+        if str(getattr(ue, "slice_type", "") or "").upper() == "MMTC":
+            # Old mMTC is an aggregate per-gNB slice made of MTCdevice
+            # arrivals/repetitions, not a mobile UE queue. Keep it inside
+            # SliceL1mMTC instead of attaching normal UE objects here.
+            return False
+
         l1 = self.get_l1_slice_for_type(getattr(ue, "slice_type", "eMBB"))
         if l1 is None:
             raise ValueError(f"No compatible L1 slice in gNB {self.id} for UE slice_type={ue.slice_type}")
         l1.add_users([ue])
+        return True
 
     def detach_ue(self, ue_id: int):
         for s in self.slices_l1:

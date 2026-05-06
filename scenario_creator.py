@@ -152,6 +152,7 @@ def _build_slices_l1(
     propagation_type: str,
     L1_level: bool,
     slot_length: float,
+    wrapper_managed_mobile_slices: bool = False,
 ):
     sc = _get_scenario_config(scenario_idx)
     n_prbs = sc["n_prbs"]
@@ -210,10 +211,16 @@ def _build_slices_l1(
 
     slices_l1 = []
 
+    def mark_mobile_l1(l1):
+        if wrapper_managed_mobile_slices:
+            l1.external_ues = True
+            l1.wrapper_managed = True
+        return l1
+
     if L1_level:
         for id_ in range(n_embb):
             slices_ran_embb = [new_slice_embb(id_, rng, user_counter)]
-            slices_l1.append(SliceL1eMBB(rng, snr_generator, 20, slices_ran_embb, scheduler))
+            slices_l1.append(mark_mobile_l1(SliceL1eMBB(rng, snr_generator, 20, slices_ran_embb, scheduler)))
 
         for id_ in range(n_mmtc):
             slices_ran_mmtc = [new_slice_mmtc(id_, rng)]
@@ -221,11 +228,11 @@ def _build_slices_l1(
 
         for id_ in range(n_urllc):
             slices_ran_urllc = [new_slice_urllc(id_, rng, user_counter)]
-            slices_l1.append(SliceL1URLLC(rng, snr_generator, 15, slices_ran_urllc, scheduler))
+            slices_l1.append(mark_mobile_l1(SliceL1URLLC(rng, snr_generator, 15, slices_ran_urllc, scheduler)))
     else:
         if n_embb > 0:
             slices_ran_embb = [new_slice_embb(id_, rng, user_counter) for id_ in range(n_embb)]
-            slices_l1.append(SliceL1eMBB(rng, snr_generator, 20, slices_ran_embb, scheduler))
+            slices_l1.append(mark_mobile_l1(SliceL1eMBB(rng, snr_generator, 20, slices_ran_embb, scheduler)))
 
         if n_mmtc > 0:
             slices_ran_mmtc = [new_slice_mmtc(id_, rng) for id_ in range(n_mmtc)]
@@ -233,7 +240,7 @@ def _build_slices_l1(
 
         if n_urllc > 0:
             slices_ran_urllc = [new_slice_urllc(id_, rng, user_counter) for id_ in range(n_urllc)]
-            slices_l1.append(SliceL1URLLC(rng, snr_generator, 15, slices_ran_urllc, scheduler))
+            slices_l1.append(mark_mobile_l1(SliceL1URLLC(rng, snr_generator, 15, slices_ran_urllc, scheduler)))
 
     return slices_l1, n_prbs
 
@@ -256,6 +263,7 @@ def create_nodeb(
     noise_figure_db=7.0,
     slice_priorities=None,
     n_prbs_override=None,
+    wrapper_managed_mobile_slices: bool = False,
 ):
     slices_l1, n_prbs = _build_slices_l1(
         rng=rng,
@@ -264,6 +272,7 @@ def create_nodeb(
         propagation_type=propagation_type,
         L1_level=L1_level,
         slot_length=slot_length,
+        wrapper_managed_mobile_slices=wrapper_managed_mobile_slices,
     )
 
     if n_prbs_override is not None:
@@ -392,6 +401,7 @@ def create_multignb_env(
             noise_figure_db=cfg.get("noise_figure_db", 7.0),
             slice_priorities=cfg.get("slice_priorities", None),
             n_prbs_override=cfg.get("n_prbs", None),
+            wrapper_managed_mobile_slices=True,
         )
         gnb_list.append(node)
 

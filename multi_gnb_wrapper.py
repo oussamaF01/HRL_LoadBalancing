@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple
 import math
+from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
@@ -143,6 +144,12 @@ class MultiGNBWrapper(gym.Env):
         self.sumo_person_slice_type = str(sumo_person_slice_type)
         self.sumo = None
         self._sumo_entity_to_ue_id: Dict[str, int] = {}
+        self.use_mcs_scheduler = True
+        self._pf_scheduler = None
+        self._mcs_codeset = None
+        self._fading_samples = None
+        self._fading_users: Dict[int, Dict[str, int]] = {}
+        self._last_scheduler_mode = "mcs_pf_csv_fading"
 
         self.action_space = gym.spaces.MultiDiscrete(
             [1 + self.max_candidates] * self.control_top_k
@@ -249,6 +256,7 @@ class MultiGNBWrapper(gym.Env):
         self._last_info = {}
         self._last_reward_breakdown = {}
         self._sumo_entity_to_ue_id = {}
+        self._fading_users = {}
 
         for gnb in self.gnbs:
             if hasattr(gnb, "reset"):
@@ -258,9 +266,12 @@ class MultiGNBWrapper(gym.Env):
             ue.queue = 0
             ue.th = 0.0
             ue.bits = 0
+            ue.scheduled_bits = 0
             ue.new_bits = 0
             ue.dropped_bits = 0
+            ue.dropped_bits_step = 0
             ue.total_bits_arrived = 0
+            ue.total_bits_dropped = 0
             ue.wait_time = 0
             ue.snr = 0
             ue.e_snr = 0
@@ -564,24 +575,32 @@ class MultiGNBWrapper(gym.Env):
         for tracked_ue in self._ues.values():
             tracked_ue.traffic_step()
 
+    def _update_delay_after_service(self):
+        """Update backlog delay after packet service, not immediately after arrivals."""
+        for tracked_ue in self._ues.values():
             if tracked_ue.queue > 0:
                 tracked_ue.wait_time += 1
             else:
-                tracked_ue.wait_time = max(tracked_ue.wait_time - 1, 0)
+                tracked_ue.wait_time = 0
 
     def _run_radio_substeps(self):
         for _ in range(self.radio_substeps):
             self._advance_traffic_one_substep()
             self._simulate_radio_and_service()
+            self._update_delay_after_service()
 
     def _advance_mobility_and_traffic(self):
         """Compatibility helper for older callers.
 
         New code should call _advance_mobility() and _run_radio_substeps()
         separately so handover decisions happen between movement and service.
+        This compatibility path runs one complete traffic/service tick so the
+        delay counter is still updated after transmission.
         """
         self._advance_mobility()
         self._advance_traffic_one_substep()
+        self._simulate_radio_and_service()
+        self._update_delay_after_service()
 
     def _restart_sumo_mobility(self):
         if self.sumo is not None:
@@ -640,6 +659,7 @@ class MultiGNBWrapper(gym.Env):
         stale_sumo_ids = set(self._sumo_entity_to_ue_id) - seen_sumo_ids
         for sumo_id in stale_sumo_ids:
             ue_id = self._sumo_entity_to_ue_id.pop(sumo_id)
+            self._fading_users.pop(ue_id, None)
             if ue_id in self._ues:
                 ue = self._ues[ue_id]
                 old_gnb = self._get_gnb_by_id(ue.serving_gnb)
@@ -691,6 +711,7 @@ class MultiGNBWrapper(gym.Env):
         self._last_serving_gnb.clear()
         self._prev_serving_gnb.clear()
         self._sumo_entity_to_ue_id.clear()
+        self._fading_users.clear()
         self._current_control_ue_id = None
         self._current_control_ue_ids = []
         self._last_candidates = []
@@ -774,6 +795,19 @@ class MultiGNBWrapper(gym.Env):
             "vy": float(ue.vy),
             "queue": float(ue.queue),
             "throughput": float(ue.th),
+            "delay_steps": float(ue.wait_time),
+            "new_bits": float(ue.new_bits),
+            "served_bits": float(ue.bits),
+            "scheduled_bits": float(getattr(ue, "scheduled_bits", ue.bits)),
+            "dropped_bits": float(getattr(ue, "dropped_bits_step", 0.0)),
+            "total_bits_arrived": float(ue.total_bits_arrived),
+            "total_bits_dropped": float(getattr(ue, "total_bits_dropped", ue.dropped_bits)),
+            "allocated_prbs": int(ue.prbs),
+            "rx_probability": float(getattr(ue, "p", 0.0)),
+            "mcs": -1 if (not ue.connected or getattr(ue, "mcs", None) is None) else int(ue.mcs),
+            "spectral_efficiency": float(getattr(ue, "spectral_efficiency", 0.0)),
+            "scheduled_sinr_db": float(getattr(ue, "e_sinr", metrics["sinr_db"])),
+            "scheduler_mode": self._last_scheduler_mode,
             "snr_db": float(metrics["snr_db"]),
             "sinr_db": float(metrics["sinr_db"]),
             "rx_power_dbm": float(metrics["rx_power_dbm"]),
@@ -989,11 +1023,87 @@ class MultiGNBWrapper(gym.Env):
                 try:
                     _state, info = gnb.step(action.tolist())
                     if isinstance(info, dict):
-                        reward = float(info.get("reward", 0.0))
+                        if "reward" in info:
+                            reward = float(info.get("reward", 0.0))
+                        elif "SLA_labels" in info:
+                            reward = float(np.mean(info.get("SLA_labels", [0.0])))
                 except Exception:
                     reward = 0.0
             rewards.append(reward)
         return rewards
+
+    def _ensure_mcs_scheduler(self):
+        if self._pf_scheduler is not None and self._mcs_codeset is not None:
+            return True
+
+        try:
+            from channel_models import MCSCodeset
+            from schedulers import ProportionalFair
+        except Exception:
+            self.use_mcs_scheduler = False
+            self._last_scheduler_mode = "shannon_fallback"
+            return False
+
+        self._mcs_codeset = MCSCodeset()
+        self._pf_scheduler = ProportionalFair(
+            self._mcs_codeset,
+            granularity=2,
+            slot_length=self.step_dt,
+        )
+        self._last_scheduler_mode = "mcs_pf_csv_fading"
+        return True
+
+    def _ensure_fading_samples(self, n_prbs: int):
+        if self._fading_samples is not None:
+            return self._fading_samples
+
+        dataset_dir = Path(__file__).resolve().parent / "datasets"
+        filenames = [
+            dataset_dir / "fading_trace_EPA_3kmph.csv",
+            dataset_dir / "fading_trace_ETU_3kmph.csv",
+            dataset_dir / "fading_trace_EVA_60kmph.csv",
+        ]
+
+        samples = []
+        for filename in filenames:
+            matrix = np.genfromtxt(filename, delimiter=",")
+            if matrix.ndim == 1:
+                matrix = matrix.reshape(1, -1)
+            if matrix.shape[0] < n_prbs:
+                reps = int(np.ceil(n_prbs / matrix.shape[0]))
+                matrix = np.tile(matrix, (reps, 1))
+            samples.append(matrix[:n_prbs, :])
+
+        self._fading_samples = samples
+        return self._fading_samples
+
+    def _frequency_selective_snr_vector(self, ue: UE, nominal_sinr_db: float, n_prbs: int):
+        samples = self._ensure_fading_samples(n_prbs)
+
+        if ue.id not in self._fading_users:
+            trace_idx = int(self._rng.integers(len(samples)))
+            n_cols = int(samples[trace_idx].shape[1])
+            self._fading_users[ue.id] = {
+                "trace_idx": trace_idx,
+                "index": int(self._rng.integers(n_cols)),
+                "step": int(self._rng.choice([-1, 1])),
+                "n_cols": n_cols,
+            }
+
+        state = self._fading_users[ue.id]
+        trace = samples[state["trace_idx"]]
+
+        for _ in range(8):
+            state["index"] += state["step"]
+            if state["index"] >= state["n_cols"] or state["index"] < 0:
+                state["index"] = int(self._rng.integers(state["n_cols"]))
+                state["step"] = int(self._rng.choice([-1, 1]))
+
+            fading = trace[:, state["index"]]
+            if not np.isnan(np.sum(fading)):
+                return np.asarray(fading, dtype=float) + float(nominal_sinr_db)
+
+        return np.full(n_prbs, float(nominal_sinr_db), dtype=float)
 
     def _estimate_required_prbs(self, ue, sinr_db):
         sinr_linear = max(10.0 ** (sinr_db / 10.0), 1e-6)
@@ -1010,19 +1120,27 @@ class MultiGNBWrapper(gym.Env):
         demand_bits = max(float(ue.queue), 0.0)
         return int(np.ceil(demand_bits / bits_per_prb))
 
+    def _mark_ue_radio_disconnected(self, ue: UE):
+        ue.connected = False
+        ue.prbs = 0
+        ue.bits = 0
+        ue.scheduled_bits = 0
+        ue.p = 0
+        ue.mcs = None
+        ue.spectral_efficiency = 0.0
+        ue.serving_power_dbm = -100.0
+        ue.interference_dbm = -100.0
+        ue.noise_dbm = -100.0
+        ue.estimate_snr([self.disconnect_sinr_db])
+        ue.estimate_sinr(self.disconnect_sinr_db)
+
     def _simulate_radio_and_service(self):
         attached = self._group_ues_by_serving_gnb()
 
         for gnb_id, ue_list in attached.items():
             if gnb_id is None:
                 for ue in ue_list:
-                    ue.connected = False
-                    ue.bits = 0
-                    ue.prbs = 0
-                    ue.serving_power_dbm = -100.0
-                    ue.interference_dbm = -100.0
-                    ue.noise_dbm = -100.0
-                    ue.estimate_sinr(self.disconnect_sinr_db)
+                    self._mark_ue_radio_disconnected(ue)
                     ue.transmission_step(received=False)
                 continue
 
@@ -1030,19 +1148,56 @@ class MultiGNBWrapper(gym.Env):
 
             if gnb is None:
                 for ue in ue_list:
-                    ue.connected = False
-                    ue.bits = 0
-                    ue.prbs = 0
-                    ue.serving_power_dbm = -100.0
-                    ue.interference_dbm = -100.0
-                    ue.noise_dbm = -100.0
-                    ue.estimate_sinr(self.disconnect_sinr_db)
+                    self._mark_ue_radio_disconnected(ue)
                     ue.transmission_step(received=False)
                 continue
 
             metrics_map = {}
             for ue in ue_list:
                 metrics_map[ue.id] = self._compute_link_metrics(gnb, ue)
+
+            if self.use_mcs_scheduler and self._ensure_mcs_scheduler():
+                schedulable_ues = []
+                for ue in ue_list:
+                    metrics = metrics_map[ue.id]
+                    sinr_db = metrics["sinr_db"]
+                    snr_db = metrics["snr_db"]
+
+                    ue.serving_power_dbm = metrics["rx_power_dbm"]
+                    ue.noise_dbm = metrics["noise_dbm"]
+                    ue.interference_dbm = metrics["interference_dbm"]
+                    ue.estimate_sinr(float(sinr_db))
+
+                    if (not np.isfinite(sinr_db)) or (sinr_db <= self.disconnect_sinr_db):
+                        self._mark_ue_radio_disconnected(ue)
+                        ue.transmission_step(received=False)
+                        continue
+
+                    ue.connected = True
+                    n_prbs = max(int(gnb.n_prbs), 1)
+                    snr_vector = self._frequency_selective_snr_vector(
+                        ue=ue,
+                        nominal_sinr_db=float(sinr_db),
+                        n_prbs=n_prbs,
+                    )
+                    ue.estimate_snr(snr_vector)
+                    ue.estimate_sinr(float(np.mean(snr_vector)))
+                    schedulable_ues.append(ue)
+
+                if schedulable_ues and int(gnb.n_prbs) > 0:
+                    self._pf_scheduler.allocate(schedulable_ues, int(gnb.n_prbs))
+
+                    for ue in schedulable_ues:
+                        received = bool(ue.prbs and self._rng.random() < float(ue.p))
+                        ue.transmission_step(received)
+                else:
+                    for ue in schedulable_ues:
+                        ue.prbs = 0
+                        ue.bits = 0
+                        ue.p = 0
+                        ue.transmission_step(received=False)
+
+                continue
 
             remaining_prbs = int(gnb.n_prbs)
 
@@ -1072,9 +1227,7 @@ class MultiGNBWrapper(gym.Env):
                 ue.estimate_snr([float(snr_db)] if np.isfinite(snr_db) else [self.disconnect_sinr_db])
 
                 if (not np.isfinite(sinr_db)) or (sinr_db <= self.disconnect_sinr_db):
-                    ue.connected = False
-                    ue.prbs = 0
-                    ue.bits = 0
+                    self._mark_ue_radio_disconnected(ue)
                     ue.transmission_step(received=False)
                     continue
 
@@ -1208,6 +1361,50 @@ class MultiGNBWrapper(gym.Env):
     def get_handover_events(self):
         return list(self.handover_events)
 
+    def _collect_gnb_slice_info(self) -> List[Dict]:
+        def to_builtin(value):
+            if isinstance(value, dict):
+                return {to_builtin(k): to_builtin(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [to_builtin(v) for v in value]
+            if isinstance(value, tuple):
+                return [to_builtin(v) for v in value]
+            if isinstance(value, np.ndarray):
+                return to_builtin(value.tolist())
+            if isinstance(value, np.generic):
+                return value.item()
+            return value
+
+        slice_info = []
+
+        for gnb in self.gnbs:
+            gnb_row = {
+                "gnb_id": int(gnb.id),
+                "n_prbs": int(getattr(gnb, "n_prbs", 0)),
+                "slices": [],
+            }
+
+            for idx, l1 in enumerate(getattr(gnb, "slices_l1", [])):
+                l1_type = str(getattr(l1, "type", "unknown"))
+                l1_row = {
+                    "index": int(idx),
+                    "type": l1_type,
+                    "n_prbs": int(getattr(l1, "n_prbs", 0)),
+                    "wrapper_managed": bool(getattr(l1, "wrapper_managed", False)),
+                }
+
+                if hasattr(l1, "get_info"):
+                    try:
+                        l1_row["info"] = to_builtin(l1.get_info())
+                    except Exception:
+                        l1_row["info"] = {}
+
+                gnb_row["slices"].append(l1_row)
+
+            slice_info.append(gnb_row)
+
+        return slice_info
+
     def _build_info(self, per_gnb_rewards: Optional[List[float]] = None) -> Dict:
         ue_per_gnb = [0] * self.n_gnbs
         connected = 0
@@ -1240,6 +1437,7 @@ class MultiGNBWrapper(gym.Env):
             "radio_dt": self.step_dt,
             "mobility_dt": self.mobility_dt,
             "radio_substeps": self.radio_substeps,
+            "gnb_slice_info": self._collect_gnb_slice_info(),
         }
 
         if self.use_sumo_mobility:

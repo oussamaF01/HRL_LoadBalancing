@@ -13,11 +13,13 @@ MCSCodeset
 dsgsghjxvcdl
 """
 
-import pandas as pd
 import numpy as np
 from numpy.random import default_rng
 from math import log
-import matplotlib.pyplot as plt
+try:
+    import matplotlib.pyplot as plt
+except Exception:
+    plt = None
 
 IN = -110 # Interference plus noise per RB (in dBm) 
 MCL = 70 # dB
@@ -31,12 +33,15 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[0]
 DATASET_DIR = PROJECT_ROOT / "datasets"
-print("Dataset directory:", DATASET_DIR)
 FILESNAMES = [
     DATASET_DIR / "fading_trace_EPA_3kmph.csv",     
     DATASET_DIR / "fading_trace_ETU_3kmph.csv",
     DATASET_DIR / "fading_trace_EVA_60kmph.csv",
 ]
+
+
+def _load_numeric_csv(filename, delimiter=",", skip_header=0):
+    return np.genfromtxt(filename, delimiter=delimiter, skip_header=skip_header)
 
 def sigmoid(x, x0 = 0, k = 1):
     y = 1 / (1 + np.exp(-k*(x-x0)))
@@ -146,14 +151,15 @@ class SINRSelectiveFading:
         # extract samples from file
         self.samples = []
         for filename in filenames:
-            df = pd.read_csv(filename, header = None)
+            sample_matrix = _load_numeric_csv(filename)
+            if sample_matrix.ndim == 1:
+                sample_matrix = sample_matrix.reshape(1, -1)
             if n_prbs > 100:
-                sample_matrix = df.to_numpy()
                 extension = n_prbs - 100
                 sample_matrix = np.vstack((sample_matrix, sample_matrix[0:extension,:]))
                 self.samples.append(sample_matrix)
             else:
-                self.samples.append(df.to_numpy())
+                self.samples.append(sample_matrix[:n_prbs, :])
         
         # create dictionary of users
         self.users = {}
@@ -209,8 +215,8 @@ class SNRGenerator:
         self.rng = rng
 
         # extract the samples from file
-        df = pd.read_csv(filename)
-        self.norm_snr_array = df[["mean_snr"]].to_numpy().flatten() - df[["txpower"]].to_numpy().flatten()
+        data = np.genfromtxt(filename, delimiter=",", names=True)
+        self.norm_snr_array = np.asarray(data["mean_snr"], dtype=float).flatten() - np.asarray(data["txpower"], dtype=float).flatten()
         self.n_samples = len(self.norm_snr_array)
 
         # create dictionary of users
@@ -264,11 +270,11 @@ class MCSCodeset:
     Generates the response of the Modulation and Coding Scheme under a given SNR
     '''
     def __init__(self, filename=DATASET_DIR / "mcs_codeset.csv"):
-        df = pd.read_csv(filename)
-        self.rate = df[["rate"]].to_numpy().flatten()
-        self.snr = df[["snr"]].to_numpy().flatten()
-        self.order = df[["order"]].to_numpy().flatten()
-        self.modulation = df[["modulation"]].squeeze()
+        data = np.genfromtxt(filename, delimiter=",", names=True, dtype=None, encoding="utf-8")
+        self.rate = np.asarray(data["rate"], dtype=float).flatten()
+        self.snr = np.asarray(data["snr"], dtype=float).flatten()
+        self.order = np.asarray(data["order"], dtype=float).flatten()
+        self.modulation = np.asarray(data["modulation"]).flatten()
         self.n_mcs = len(self.snr)
         self.A, self.B = self.compute_factors(0.1)
         self.MIparameters = {'qpsk': [-0.25040431, 0.31591749],
@@ -310,7 +316,7 @@ class MCSCodeset:
         #  - error probabilty
         if len(snr) > 1: # the UE measures one sinr per RB
             # compute the average mutual information of each RB
-            modulation = self.modulation.iloc[mcs]
+            modulation = str(self.modulation[mcs])
             params = self.MIparameters[modulation]
             MIvalues = sigmoid(snr, *params)
             averageMI = np.mean(MIvalues)

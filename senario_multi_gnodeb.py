@@ -1,497 +1,20 @@
+import json
 import math
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 from pathlib import Path
 
-import matplotlib.pyplot as plt
-from matplotlib.patches import Polygon, Circle
-
-
-DEFAULT_SLICES = [
-    {"type": "eMBB", "count": 2},
-    {"type": "URLLC", "count": 1},
-]
-
-
-def make_scenario(
-    n_gnbs,
-    gnb_positions,
-    coverage_radius,
-    carrier_ids,
-    max_prbs_per_gnb,
-    n_ues,
-    ue_distribution,
-    slices=None,
-    degradation_zones=None,
-    mobility_backend="synthetic",
-    sumo_config_path=None,
-    sumo_binary="sumo",
-    sumo_auto_add_ues=True,
-    sumo_vehicle_slice_type="eMBB",
-    sumo_person_slice_type="URLLC",
-):
-    return {
-        "n_gnbs": n_gnbs,
-        "gnb_positions": gnb_positions,
-        "coverage_radius": coverage_radius,
-        "carrier_ids": carrier_ids,
-        "max_prbs_per_gnb": max_prbs_per_gnb,
-        "n_ues": n_ues,
-        "ue_distribution": ue_distribution,
-        "slices": slices if slices is not None else DEFAULT_SLICES,
-        "degradation_zones": degradation_zones or [],
-        "slice_priorities": {},
-        "mobility_backend": mobility_backend,
-        "sumo_config_path": sumo_config_path,
-        "sumo_binary": sumo_binary,
-        "sumo_auto_add_ues": sumo_auto_add_ues,
-        "sumo_vehicle_slice_type": sumo_vehicle_slice_type,
-        "sumo_person_slice_type": sumo_person_slice_type,
-    }
-
-
-# ============================================================
-# Small / focused scenarios
-# ============================================================
-
-scenario_3gnb_overlap = make_scenario(
-    n_gnbs=3,
-    gnb_positions=[(0.0, 0.0), (400.0, 0.0), (200.0, 350.0)],
-    coverage_radius=[350.0, 350.0, 350.0],
-    carrier_ids=[0, 0, 0],
-    max_prbs_per_gnb=[150, 150, 150],
-    n_ues=5,
-    ue_distribution="clustered",
-    slices=[{"type": "eMBB", "count": 2}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 200.0, "y": 120.0, "radius": 80.0, "loss_db": 15.0, "name": "between_gnbs_center"},
-        {"x": 300.0, "y": 220.0, "radius": 60.0, "loss_db": 20.0, "name": "upper_overlap_shadow"},
-    ],
-)
-
-
-scenario_3gnb_overlap_large = make_scenario(
-    n_gnbs=3,
-    gnb_positions=[(0.0, 0.0), (1200.0, 0.0), (600.0, 1040.0)],
-    coverage_radius=[800.0, 800.0, 800.0],
-    carrier_ids=[0, 0, 0],
-    max_prbs_per_gnb=[150, 150, 150],
-    n_ues=5,
-    ue_distribution="clustered",
-    slices=[{"type": "eMBB", "count": 2}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 600.0, "y": 350.0, "radius": 180.0, "loss_db": 15.0, "name": "middle_overlap_shadow"},
-        {"x": 900.0, "y": 520.0, "radius": 150.0, "loss_db": 20.0, "name": "right_overlap_interference"},
-    ],
-)
-
-
-scenario_4gnb_mixed = make_scenario(
-    n_gnbs=4,
-    gnb_positions=[(0.0, 0.0), (900.0, 0.0), (450.0, 780.0), (1650.0, 250.0)],
-    coverage_radius=[700.0, 700.0, 700.0, 650.0],
-    carrier_ids=[0, 0, 0, 0],
-    max_prbs_per_gnb=[150, 150, 150, 150],
-    n_ues=60,
-    ue_distribution="clustered",
-    slices=[{"type": "eMBB", "count": 2}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 450.0, "y": 300.0, "radius": 150.0, "loss_db": 15.0, "name": "triangle_overlap_shadow"},
-        {"x": 1275.0, "y": 125.0, "radius": 140.0, "loss_db": 18.0, "name": "right_link_interference"},
-        {"x": 800.0, "y": 500.0, "radius": 110.0, "loss_db": 20.0, "name": "middle_edge_shadow"},
-    ],
-)
-
-
-scenario_7gnb_hex_overlap = make_scenario(
-    n_gnbs=7,
-    gnb_positions=[
-        (0.0, 0.0),
-        (520.0, 0.0),
-        (260.0, 450.0),
-        (-260.0, 450.0),
-        (-520.0, 0.0),
-        (-260.0, -450.0),
-        (260.0, -450.0),
-    ],
-    coverage_radius=[420.0] * 7,
-    carrier_ids=[0] * 7,
-    max_prbs_per_gnb=[150] * 7,
-    n_ues=105,
-    ue_distribution="clustered",
-    slices=[{"type": "eMBB", "count": 3}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 260.0, "y": 225.0, "radius": 90.0, "loss_db": 18.0, "name": "between_center_ne"},
-        {"x": -260.0, "y": 225.0, "radius": 90.0, "loss_db": 18.0, "name": "between_center_nw"},
-        {"x": 0.0, "y": -225.0, "radius": 95.0, "loss_db": 20.0, "name": "between_south_cells"},
-    ],
-)
-
-
-scenario_9gnb_dense_overlap = make_scenario(
-    n_gnbs=9,
-    gnb_positions=[
-        (0.0, 0.0), (450.0, 0.0), (900.0, 0.0),
-        (0.0, 390.0), (450.0, 390.0), (900.0, 390.0),
-        (0.0, 780.0), (450.0, 780.0), (900.0, 780.0),
-    ],
-    coverage_radius=[340.0] * 9,
-    carrier_ids=[0] * 9,
-    max_prbs_per_gnb=[150, 120, 150, 120, 180, 120, 150, 120, 150],
-    n_ues=135,
-    ue_distribution="hotspot",
-    slices=[{"type": "eMBB", "count": 4}, {"type": "URLLC", "count": 2}],
-    degradation_zones=[
-        {"x": 225.0, "y": 195.0, "radius": 85.0, "loss_db": 16.0, "name": "between_cells_1"},
-        {"x": 675.0, "y": 195.0, "radius": 85.0, "loss_db": 20.0, "name": "between_cells_2"},
-        {"x": 225.0, "y": 585.0, "radius": 85.0, "loss_db": 18.0, "name": "between_cells_3"},
-        {"x": 675.0, "y": 585.0, "radius": 85.0, "loss_db": 22.0, "name": "between_cells_4"},
-    ],
-)
-
-
-scenario_sumo_3gnb_urban = make_scenario(
-    n_gnbs=3,
-    gnb_positions=[(0.0, 0.0), (400.0, 0.0), (200.0, 350.0)],
-    coverage_radius=[350.0, 350.0, 350.0],
-    carrier_ids=[0, 0, 0],
-    max_prbs_per_gnb=[150, 150, 150],
-    n_ues=20,
-    ue_distribution="sumo",
-    slices=[{"type": "eMBB", "count": 2}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 200.0, "y": 120.0, "radius": 80.0, "loss_db": 15.0, "name": "between_gnbs_center"},
-        {"x": 300.0, "y": 220.0, "radius": 60.0, "loss_db": 20.0, "name": "upper_overlap_shadow"},
-    ],
-    mobility_backend="sumo",
-    sumo_config_path="scenario/mobility/sim.sumocfg",
-    sumo_auto_add_ues=False,
-    sumo_vehicle_slice_type="eMBB",
-    sumo_person_slice_type="URLLC",
-)
-
-
-scenario_sumo_7gnb_hex_urban = make_scenario(
-    n_gnbs=7,
-    gnb_positions=[
-        (0.0, 0.0),
-        (520.0, 0.0),
-        (260.0, 450.0),
-        (-260.0, 450.0),
-        (-520.0, 0.0),
-        (-260.0, -450.0),
-        (260.0, -450.0),
-    ],
-    coverage_radius=[420.0] * 7,
-    carrier_ids=[0] * 7,
-    max_prbs_per_gnb=[150] * 7,
-    n_ues=20,
-    ue_distribution="sumo",
-    slices=[{"type": "eMBB", "count": 3}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 260.0, "y": 225.0, "radius": 90.0, "loss_db": 18.0, "name": "between_center_ne"},
-        {"x": -260.0, "y": 225.0, "radius": 90.0, "loss_db": 18.0, "name": "between_center_nw"},
-        {"x": 0.0, "y": -225.0, "radius": 95.0, "loss_db": 20.0, "name": "between_south_cells"},
-    ],
-    mobility_backend="sumo",
-    sumo_config_path="scenario/mobility/sim.sumocfg",
-    sumo_auto_add_ues=False,
-    sumo_vehicle_slice_type="eMBB",
-    sumo_person_slice_type="URLLC",
-)
-
-
-scenario_sumo_city_corner = make_scenario(
-    n_gnbs=4,
-    gnb_positions=[
-        (100.0, 100.0),
-        (500.0, 100.0),
-        (100.0, 500.0),
-        (500.0, 500.0),
-    ],
-    coverage_radius=[330.0, 330.0, 330.0, 330.0],
-    carrier_ids=[0, 0, 0, 0],
-    max_prbs_per_gnb=[150, 150, 150, 150],
-    n_ues=20,
-    ue_distribution="sumo_city_corner",
-    slices=[{"type": "eMBB", "count": 3}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 300.0, "y": 300.0, "radius": 85.0, "loss_db": 14.0, "name": "central_intersection_shadow"},
-        {"x": 200.0, "y": 400.0, "radius": 70.0, "loss_db": 18.0, "name": "northwest_corner_blockage"},
-        {"x": 430.0, "y": 210.0, "radius": 65.0, "loss_db": 16.0, "name": "east_avenue_interference"},
-    ],
-    mobility_backend="sumo",
-    sumo_config_path="scenario/mobility/sim.sumocfg",
-    sumo_auto_add_ues=False,
-    sumo_vehicle_slice_type="eMBB",
-    sumo_person_slice_type="URLLC",
-)
-
-
-scenario_12gnb_two_ring = make_scenario(
-    n_gnbs=12,
-    gnb_positions=[
-        (0.0, 0.0), (500.0, 0.0), (1000.0, 0.0), (1500.0, 0.0),
-        (250.0, 430.0), (750.0, 430.0), (1250.0, 430.0), (1750.0, 430.0),
-        (0.0, 860.0), (500.0, 860.0), (1000.0, 860.0), (1500.0, 860.0),
-    ],
-    coverage_radius=[360.0] * 12,
-    carrier_ids=[0] * 12,
-    max_prbs_per_gnb=[150] * 12,
-    n_ues=180,
-    ue_distribution="clustered",
-    slices=[{"type": "eMBB", "count": 5}, {"type": "URLLC", "count": 2}],
-    degradation_zones=[
-        {"x": 250.0, "y": 215.0, "radius": 90.0, "loss_db": 15.0, "name": "between_lower_left"},
-        {"x": 750.0, "y": 215.0, "radius": 95.0, "loss_db": 20.0, "name": "between_lower_mid"},
-        {"x": 1250.0, "y": 215.0, "radius": 90.0, "loss_db": 18.0, "name": "between_lower_right"},
-        {"x": 500.0, "y": 645.0, "radius": 90.0, "loss_db": 16.0, "name": "between_upper_left"},
-        {"x": 1000.0, "y": 645.0, "radius": 95.0, "loss_db": 22.0, "name": "between_upper_mid"},
-        {"x": 1500.0, "y": 645.0, "radius": 90.0, "loss_db": 18.0, "name": "between_upper_right"},
-    ],
-)
-
-
-scenario_worker_12gnb_map_sweep = make_scenario(
-    n_gnbs=12,
-    gnb_positions=[
-        (0.0, 0.0), (500.0, 0.0), (1000.0, 0.0), (1500.0, 0.0),
-        (250.0, 430.0), (750.0, 430.0), (1250.0, 430.0), (1750.0, 430.0),
-        (0.0, 860.0), (500.0, 860.0), (1000.0, 860.0), (1500.0, 860.0),
-    ],
-    coverage_radius=[380.0, 350.0, 370.0, 350.0, 390.0, 360.0, 390.0, 360.0, 380.0, 350.0, 370.0, 350.0],
-    carrier_ids=[0] * 12,
-    max_prbs_per_gnb=[180, 120, 150, 180, 110, 160, 110, 160, 180, 120, 150, 180],
-    n_ues=192,
-    ue_distribution="map_sweep",
-    slices=[{"type": "eMBB", "count": 5}, {"type": "URLLC", "count": 3}],
-    degradation_zones=[
-        {"x": 250.0, "y": 215.0, "radius": 95.0, "loss_db": 15.0, "name": "lower_left_boundary"},
-        {"x": 750.0, "y": 215.0, "radius": 105.0, "loss_db": 20.0, "name": "lower_mid_boundary"},
-        {"x": 1250.0, "y": 215.0, "radius": 95.0, "loss_db": 18.0, "name": "lower_right_boundary"},
-        {"x": 500.0, "y": 645.0, "radius": 95.0, "loss_db": 16.0, "name": "upper_left_boundary"},
-        {"x": 1000.0, "y": 645.0, "radius": 105.0, "loss_db": 22.0, "name": "upper_mid_boundary"},
-        {"x": 1500.0, "y": 645.0, "radius": 95.0, "loss_db": 18.0, "name": "upper_right_boundary"},
-    ],
-)
-
-
-scenario_worker_16gnb_full_coverage = make_scenario(
-    n_gnbs=16,
-    gnb_positions=[
-        (0.0, 0.0), (420.0, 0.0), (840.0, 0.0), (1260.0, 0.0),
-        (0.0, 365.0), (420.0, 365.0), (840.0, 365.0), (1260.0, 365.0),
-        (0.0, 730.0), (420.0, 730.0), (840.0, 730.0), (1260.0, 730.0),
-        (0.0, 1095.0), (420.0, 1095.0), (840.0, 1095.0), (1260.0, 1095.0),
-    ],
-    coverage_radius=[
-        335.0, 355.0, 355.0, 335.0,
-        355.0, 380.0, 380.0, 355.0,
-        355.0, 380.0, 380.0, 355.0,
-        335.0, 355.0, 355.0, 335.0,
-    ],
-    carrier_ids=[0] * 16,
-    max_prbs_per_gnb=[
-        180, 130, 130, 180,
-        135, 95, 110, 135,
-        135, 110, 95, 135,
-        180, 130, 130, 180,
-    ],
-    n_ues=256,
-    ue_distribution="map_sweep",
-    slices=[{"type": "eMBB", "count": 6}, {"type": "URLLC", "count": 3}],
-    degradation_zones=[
-        {"x": 210.0, "y": 182.5, "radius": 85.0, "loss_db": 16.0, "name": "southwest_cross"},
-        {"x": 630.0, "y": 182.5, "radius": 95.0, "loss_db": 20.0, "name": "south_mid_cross"},
-        {"x": 1050.0, "y": 182.5, "radius": 85.0, "loss_db": 16.0, "name": "southeast_cross"},
-        {"x": 210.0, "y": 547.5, "radius": 95.0, "loss_db": 18.0, "name": "west_mid_cross"},
-        {"x": 630.0, "y": 547.5, "radius": 110.0, "loss_db": 24.0, "name": "central_blockage_a"},
-        {"x": 1050.0, "y": 547.5, "radius": 95.0, "loss_db": 18.0, "name": "east_mid_cross"},
-        {"x": 210.0, "y": 912.5, "radius": 85.0, "loss_db": 16.0, "name": "northwest_cross"},
-        {"x": 630.0, "y": 912.5, "radius": 110.0, "loss_db": 24.0, "name": "central_blockage_b"},
-        {"x": 1050.0, "y": 912.5, "radius": 85.0, "loss_db": 16.0, "name": "northeast_cross"},
-    ],
-)
-
-
-# ============================================================
-# Larger grid scenarios
-# ============================================================
-
-scenario_1 = make_scenario(
-    n_gnbs=20,
-    gnb_positions=[
-        (0.0, 0.0), (300.0, 0.0), (600.0, 0.0), (900.0, 0.0), (1200.0, 0.0),
-        (0.0, 300.0), (300.0, 300.0), (600.0, 300.0), (900.0, 300.0), (1200.0, 300.0),
-        (0.0, 600.0), (300.0, 600.0), (600.0, 600.0), (900.0, 600.0), (1200.0, 600.0),
-        (0.0, 900.0), (300.0, 900.0), (600.0, 900.0), (900.0, 900.0), (1200.0, 900.0),
-    ],
-    coverage_radius=[250.0] * 20,
-    carrier_ids=[
-        0, 1, 0, 1, 0,
-        1, 0, 1, 0, 1,
-        0, 1, 0, 1, 0,
-        1, 0, 1, 0, 1,
-    ],
-    max_prbs_per_gnb=[150] * 20,
-    n_ues=400,
-    ue_distribution="clustered",
-    slices=[{"type": "eMBB", "count": 4}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 150.0, "y": 150.0, "radius": 45.0, "loss_db": 12.0, "name": "small_shadow_A"},
-        {"x": 450.0, "y": 150.0, "radius": 80.0, "loss_db": 18.0, "name": "medium_shadow_B"},
-        {"x": 750.0, "y": 150.0, "radius": 55.0, "loss_db": 14.0, "name": "small_shadow_C"},
-        {"x": 1050.0, "y": 150.0, "radius": 95.0, "loss_db": 22.0, "name": "large_interference_D"},
-        {"x": 150.0, "y": 450.0, "radius": 70.0, "loss_db": 16.0, "name": "medium_shadow_E"},
-        {"x": 450.0, "y": 450.0, "radius": 110.0, "loss_db": 24.0, "name": "large_blockage_F"},
-        {"x": 750.0, "y": 450.0, "radius": 60.0, "loss_db": 15.0, "name": "small_interference_G"},
-        {"x": 1050.0, "y": 450.0, "radius": 85.0, "loss_db": 19.0, "name": "medium_blockage_H"},
-        {"x": 150.0, "y": 750.0, "radius": 50.0, "loss_db": 13.0, "name": "small_shadow_I"},
-        {"x": 450.0, "y": 750.0, "radius": 90.0, "loss_db": 20.0, "name": "large_shadow_J"},
-        {"x": 750.0, "y": 750.0, "radius": 75.0, "loss_db": 17.0, "name": "medium_interference_K"},
-        {"x": 1050.0, "y": 750.0, "radius": 115.0, "loss_db": 25.0, "name": "large_blockage_L"},
-    ],
-)
-
-
-scenario_2 = make_scenario(
-    n_gnbs=25,
-    gnb_positions=[
-        (0.0, 0.0), (250.0, 0.0), (500.0, 0.0), (750.0, 0.0), (1000.0, 0.0),
-        (0.0, 250.0), (250.0, 250.0), (500.0, 250.0), (750.0, 250.0), (1000.0, 250.0),
-        (0.0, 500.0), (250.0, 500.0), (500.0, 500.0), (750.0, 500.0), (1000.0, 500.0),
-        (0.0, 750.0), (250.0, 750.0), (500.0, 750.0), (750.0, 750.0), (1000.0, 750.0),
-        (0.0, 1000.0), (250.0, 1000.0), (500.0, 1000.0), (750.0, 1000.0), (1000.0, 1000.0),
-    ],
-    coverage_radius=[220.0] * 25,
-    carrier_ids=[
-        0, 1, 2, 0, 1,
-        1, 2, 0, 1, 2,
-        2, 0, 1, 2, 0,
-        0, 1, 2, 0, 1,
-        1, 2, 0, 1, 2,
-    ],
-    max_prbs_per_gnb=[150] * 25,
-    n_ues=600,
-    ue_distribution="hotspot",
-    slices=[{"type": "eMBB", "count": 5}, {"type": "URLLC", "count": 2}],
-    degradation_zones=[
-        {"x": 125.0, "y": 125.0, "radius": 40.0, "loss_db": 12.0, "name": "tiny_shadow_A"},
-        {"x": 375.0, "y": 125.0, "radius": 65.0, "loss_db": 16.0, "name": "medium_shadow_B"},
-        {"x": 625.0, "y": 125.0, "radius": 90.0, "loss_db": 22.0, "name": "large_interference_C"},
-        {"x": 875.0, "y": 125.0, "radius": 55.0, "loss_db": 15.0, "name": "small_shadow_D"},
-        {"x": 125.0, "y": 375.0, "radius": 75.0, "loss_db": 18.0, "name": "medium_blockage_E"},
-        {"x": 375.0, "y": 375.0, "radius": 105.0, "loss_db": 25.0, "name": "large_blockage_F"},
-        {"x": 625.0, "y": 375.0, "radius": 50.0, "loss_db": 13.0, "name": "small_shadow_G"},
-        {"x": 875.0, "y": 375.0, "radius": 80.0, "loss_db": 20.0, "name": "medium_interference_H"},
-        {"x": 125.0, "y": 625.0, "radius": 45.0, "loss_db": 12.0, "name": "tiny_shadow_I"},
-        {"x": 375.0, "y": 625.0, "radius": 85.0, "loss_db": 19.0, "name": "medium_shadow_J"},
-        {"x": 625.0, "y": 625.0, "radius": 115.0, "loss_db": 26.0, "name": "large_hotspot_K"},
-        {"x": 875.0, "y": 625.0, "radius": 60.0, "loss_db": 16.0, "name": "small_blockage_L"},
-        {"x": 125.0, "y": 875.0, "radius": 70.0, "loss_db": 17.0, "name": "medium_shadow_M"},
-        {"x": 375.0, "y": 875.0, "radius": 50.0, "loss_db": 14.0, "name": "small_shadow_N"},
-        {"x": 625.0, "y": 875.0, "radius": 95.0, "loss_db": 21.0, "name": "large_shadow_O"},
-        {"x": 875.0, "y": 875.0, "radius": 75.0, "loss_db": 18.0, "name": "medium_interference_P"},
-    ],
-)
-
-
-scenario_3 = make_scenario(
-    n_gnbs=20,
-    gnb_positions=[
-        (0.0, 0.0), (300.0, 0.0), (600.0, 0.0), (900.0, 0.0), (1200.0, 0.0),
-        (0.0, 300.0), (300.0, 300.0), (600.0, 300.0), (900.0, 300.0), (1200.0, 300.0),
-        (0.0, 600.0), (300.0, 600.0), (600.0, 600.0), (900.0, 600.0), (1200.0, 600.0),
-        (0.0, 900.0), (300.0, 900.0), (600.0, 900.0), (900.0, 900.0), (1200.0, 900.0),
-    ],
-    coverage_radius=[
-        260.0, 240.0, 240.0, 260.0, 240.0,
-        240.0, 220.0, 220.0, 240.0, 220.0,
-        240.0, 220.0, 260.0, 240.0, 220.0,
-        260.0, 240.0, 240.0, 260.0, 240.0,
-    ],
-    carrier_ids=[
-        0, 1, 0, 1, 0,
-        1, 0, 1, 0, 1,
-        0, 1, 0, 1, 0,
-        1, 0, 1, 0, 1,
-    ],
-    max_prbs_per_gnb=[
-        200, 150, 150, 200, 150,
-        150, 100, 100, 150, 100,
-        150, 100, 200, 150, 100,
-        200, 150, 150, 200, 150,
-    ],
-    n_ues=500,
-    ue_distribution="clustered",
-    slices=[{"type": "eMBB", "count": 4}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 150.0, "y": 150.0, "radius": 50.0, "loss_db": 13.0, "name": "var_shadow_A"},
-        {"x": 450.0, "y": 150.0, "radius": 75.0, "loss_db": 17.0, "name": "var_shadow_B"},
-        {"x": 750.0, "y": 150.0, "radius": 100.0, "loss_db": 23.0, "name": "var_blockage_C"},
-        {"x": 1050.0, "y": 150.0, "radius": 60.0, "loss_db": 15.0, "name": "var_shadow_D"},
-        {"x": 150.0, "y": 450.0, "radius": 90.0, "loss_db": 21.0, "name": "var_interference_E"},
-        {"x": 450.0, "y": 450.0, "radius": 55.0, "loss_db": 14.0, "name": "var_shadow_F"},
-        {"x": 750.0, "y": 450.0, "radius": 120.0, "loss_db": 26.0, "name": "var_heavy_G"},
-        {"x": 1050.0, "y": 450.0, "radius": 70.0, "loss_db": 18.0, "name": "var_shadow_H"},
-        {"x": 150.0, "y": 750.0, "radius": 65.0, "loss_db": 16.0, "name": "var_shadow_I"},
-        {"x": 450.0, "y": 750.0, "radius": 105.0, "loss_db": 24.0, "name": "var_blockage_J"},
-        {"x": 750.0, "y": 750.0, "radius": 80.0, "loss_db": 19.0, "name": "var_interference_K"},
-        {"x": 1050.0, "y": 750.0, "radius": 45.0, "loss_db": 12.0, "name": "var_tiny_L"},
-    ],
-)
-
-
-scenario_dense_20 = make_scenario(
-    n_gnbs=20,
-    gnb_positions=[
-        (0.0, 0.0), (300.0, 0.0), (600.0, 0.0), (900.0, 0.0), (1200.0, 0.0),
-        (0.0, 300.0), (300.0, 300.0), (600.0, 300.0), (900.0, 300.0), (1200.0, 300.0),
-        (0.0, 600.0), (300.0, 600.0), (600.0, 600.0), (900.0, 600.0), (1200.0, 600.0),
-        (0.0, 900.0), (300.0, 900.0), (600.0, 900.0), (900.0, 900.0), (1200.0, 900.0),
-    ],
-    coverage_radius=[250.0] * 20,
-    carrier_ids=[
-        0, 1, 0, 1, 0,
-        1, 0, 1, 0, 1,
-        0, 1, 0, 1, 0,
-        1, 0, 1, 0, 1,
-    ],
-    max_prbs_per_gnb=[150] * 20,
-    n_ues=400,
-    ue_distribution="hotspot",
-    slices=[{"type": "eMBB", "count": 4}, {"type": "URLLC", "count": 1}],
-    degradation_zones=[
-        {"x": 150.0, "y": 150.0, "radius": 55.0, "loss_db": 14.0, "name": "dense_shadow_A"},
-        {"x": 450.0, "y": 150.0, "radius": 100.0, "loss_db": 24.0, "name": "dense_heavy_B"},
-        {"x": 750.0, "y": 150.0, "radius": 70.0, "loss_db": 18.0, "name": "dense_medium_C"},
-        {"x": 1050.0, "y": 150.0, "radius": 45.0, "loss_db": 12.0, "name": "dense_tiny_D"},
-        {"x": 150.0, "y": 450.0, "radius": 85.0, "loss_db": 20.0, "name": "dense_interference_E"},
-        {"x": 450.0, "y": 450.0, "radius": 60.0, "loss_db": 15.0, "name": "dense_shadow_F"},
-        {"x": 750.0, "y": 450.0, "radius": 125.0, "loss_db": 28.0, "name": "dense_hotspot_G"},
-        {"x": 1050.0, "y": 450.0, "radius": 75.0, "loss_db": 18.0, "name": "dense_medium_H"},
-        {"x": 150.0, "y": 750.0, "radius": 65.0, "loss_db": 16.0, "name": "dense_shadow_I"},
-        {"x": 450.0, "y": 750.0, "radius": 115.0, "loss_db": 26.0, "name": "dense_blockage_J"},
-        {"x": 750.0, "y": 750.0, "radius": 90.0, "loss_db": 21.0, "name": "dense_interference_K"},
-        {"x": 1050.0, "y": 750.0, "radius": 50.0, "loss_db": 13.0, "name": "dense_tiny_L"},
-    ],
+from senario_sumo import (
+    scenario_sumo_berlin_city,
+    scenario_sumo_deggendorf_city,
+    scenario_sumo_muncgin_city,
 )
 
 
 scenarios = {
-    "scenario_3gnb_overlap": scenario_3gnb_overlap,
-    "scenario_3gnb_overlap_large": scenario_3gnb_overlap_large,
-    "scenario_4gnb_mixed": scenario_4gnb_mixed,
-    "scenario_7gnb_hex_overlap": scenario_7gnb_hex_overlap,
-    "scenario_9gnb_dense_overlap": scenario_9gnb_dense_overlap,
-    "scenario_sumo_3gnb_urban": scenario_sumo_3gnb_urban,
-    "scenario_sumo_7gnb_hex_urban": scenario_sumo_7gnb_hex_urban,
-    "scenario_sumo_city_corner": scenario_sumo_city_corner,
-    "scenario_12gnb_two_ring": scenario_12gnb_two_ring,
-    "scenario_worker_12gnb_map_sweep": scenario_worker_12gnb_map_sweep,
-    "scenario_worker_16gnb_full_coverage": scenario_worker_16gnb_full_coverage,
-    "scenario_1": scenario_1,
-    "scenario_2": scenario_2,
-    "scenario_3": scenario_3,
-    "scenario_dense_20": scenario_dense_20,
+    "scenario_sumo_muncgin_city": scenario_sumo_muncgin_city,
+    "scenario_sumo_berlin_city": scenario_sumo_berlin_city,
+    "scenario_sumo_deggendorf_city": scenario_sumo_deggendorf_city,
 }
 
 
@@ -509,13 +32,205 @@ def format_slices(slices):
     return ", ".join(f"{s['type']}:{s['count']}" for s in slices)
 
 
+def resolve_sumo_net_path(scenario):
+    sumocfg_path = Path(scenario["sumo_config_path"])
+    if not sumocfg_path.is_absolute():
+        sumocfg_path = Path(__file__).resolve().parent / sumocfg_path
+    if not sumocfg_path.exists():
+        raise FileNotFoundError(f"SUMO config not found: {sumocfg_path}")
+
+    root = ET.parse(sumocfg_path).getroot()
+    net_file = root.find(".//net-file")
+    if net_file is None or not net_file.get("value"):
+        raise ValueError(f"No <net-file> entry found in {sumocfg_path}")
+
+    net_path = Path(net_file.get("value"))
+    if not net_path.is_absolute():
+        net_path = sumocfg_path.parent / net_path
+    if not net_path.exists():
+        raise FileNotFoundError(f"SUMO network not found: {net_path}")
+
+    return net_path
+
+
+def read_sumo_lanes(net_path):
+    root = ET.parse(net_path).getroot()
+    lanes = []
+    for edge in root.findall("edge"):
+        if edge.get("function") == "internal":
+            continue
+        for lane in edge.findall("lane"):
+            shape = lane.get("shape")
+            if not shape:
+                continue
+            points = []
+            for item in shape.split():
+                x, y = item.split(",")[:2]
+                points.append((float(x), float(y)))
+            if len(points) >= 2:
+                lanes.append(points)
+    return lanes
+
+
+def scenario_bounds(scenario, lanes, osm_highways=None):
+    xs = []
+    ys = []
+
+    for lane in lanes:
+        for x, y in lane:
+            xs.append(x)
+            ys.append(y)
+
+    for highway in osm_highways or []:
+        for x, y in highway["points"]:
+            xs.append(x)
+            ys.append(y)
+
+    for (x, y), radius in zip(scenario["gnb_positions"], scenario["coverage_radius"]):
+        for hx, hy in hexagon_vertices(x, y, radius):
+            xs.append(hx)
+            ys.append(hy)
+
+    for zone in scenario.get("degradation_zones", []):
+        zx = float(zone["x"])
+        zy = float(zone["y"])
+        zr = float(zone["radius"])
+        xs.extend([zx - zr, zx + zr])
+        ys.extend([zy - zr, zy + zr])
+
+    if not xs:
+        return -100.0, 700.0, -100.0, 700.0
+
+    pad = 0.05 * max(max(xs) - min(xs), max(ys) - min(ys), 1.0)
+    return min(xs) - pad, max(xs) + pad, min(ys) - pad, max(ys) + pad
+
+
+def resolve_source_osm_path(scenario):
+    sumocfg_path = Path(scenario["sumo_config_path"])
+    if not sumocfg_path.is_absolute():
+        sumocfg_path = Path(__file__).resolve().parent / sumocfg_path
+
+    layout_path = sumocfg_path.parent / "gnb_layout.json"
+    if not layout_path.exists():
+        return None
+
+    with layout_path.open("r", encoding="utf-8") as f:
+        layout = json.load(f)
+
+    source_osm_path = layout.get("source_osm_path")
+    if not source_osm_path:
+        return None
+
+    source_osm_path = Path(source_osm_path)
+    if not source_osm_path.is_absolute():
+        source_osm_path = Path(__file__).resolve().parent / source_osm_path
+
+    return source_osm_path if source_osm_path.exists() else None
+
+
+def read_osm_highways(osm_path, net_path):
+    try:
+        import sumolib
+    except ImportError:
+        sumolib = None
+
+    sumo_net = sumolib.net.readNet(str(net_path)) if sumolib is not None else None
+    fallback_projector = build_boundary_projector(net_path)
+    root = ET.parse(osm_path).getroot()
+
+    nodes = {}
+    for node in root.findall("node"):
+        node_id = node.get("id")
+        lat = node.get("lat")
+        lon = node.get("lon")
+        if node_id and lat and lon:
+            lon = float(lon)
+            lat = float(lat)
+            try:
+                if sumo_net is None:
+                    raise RuntimeError("sumolib is unavailable")
+                x, y = sumo_net.convertLonLat2XY(lon, lat)
+            except (ModuleNotFoundError, RuntimeError):
+                x, y = fallback_projector(lon, lat)
+            nodes[node_id] = (x, y)
+
+    highways = []
+    for way in root.findall("way"):
+        highway_tag = way.find("tag[@k='highway']")
+        if highway_tag is None:
+            continue
+
+        points = []
+        for nd in way.findall("nd"):
+            point = nodes.get(nd.get("ref"))
+            if point is not None:
+                points.append(point)
+
+        if len(points) >= 2:
+            highways.append({"points": points, "type": highway_tag.get("v", "road")})
+
+    return highways
+
+
+def build_boundary_projector(net_path):
+    location = ET.parse(net_path).getroot().find("location")
+    if location is None:
+        raise ValueError(f"Could not read SUMO location metadata from {net_path}")
+
+    lon_min, lat_min, lon_max, lat_max = [
+        float(value) for value in location.get("origBoundary").split(",")
+    ]
+    x_min, y_min, x_max, y_max = [
+        float(value) for value in location.get("convBoundary").split(",")
+    ]
+
+    def project(lon, lat):
+        x_ratio = (lon - lon_min) / max(lon_max - lon_min, 1e-9)
+        y_ratio = (lat - lat_min) / max(lat_max - lat_min, 1e-9)
+        x = x_min + x_ratio * (x_max - x_min)
+        y = y_min + y_ratio * (y_max - y_min)
+        return x, y
+
+    return project
+
+
+class SumoMapProjector:
+    def __init__(self, bounds, width, height, margin=44):
+        self.x_min, self.x_max, self.y_min, self.y_max = bounds
+        self.width = width
+        self.height = height
+        sx = (width - 2 * margin) / max(self.x_max - self.x_min, 1.0)
+        sy = (height - 2 * margin) / max(self.y_max - self.y_min, 1.0)
+        self.scale = min(sx, sy)
+        self.x_offset = (width - (self.x_max - self.x_min) * self.scale) / 2.0
+        self.y_offset = (height - (self.y_max - self.y_min) * self.scale) / 2.0
+
+    def __call__(self, x, y):
+        px = self.x_offset + (x - self.x_min) * self.scale
+        py = self.height - (self.y_offset + (y - self.y_min) * self.scale)
+        return int(round(px)), int(round(py))
+
+
+def draw_centered_text(draw, xy, text, fill):
+    from PIL import ImageFont
+
+    try:
+        font = ImageFont.truetype("DejaVuSans.ttf", 12)
+    except OSError:
+        font = ImageFont.load_default()
+
+    bbox = draw.textbbox((0, 0), text, font=font)
+    x = xy[0] - (bbox[2] - bbox[0]) / 2
+    y = xy[1] - (bbox[3] - bbox[1]) / 2
+    draw.text((x, y), text, fill=fill, font=font)
+
+
 def validate_degradation_zones(
     scenario,
     min_distance_to_gnb_factor=0.18,
     allow_zone_overlap=False,
 ):
     warnings = []
-
     positions = scenario["gnb_positions"]
     radii = scenario["coverage_radius"]
     zones = scenario.get("degradation_zones", [])
@@ -529,7 +244,6 @@ def validate_degradation_zones(
         for gi, ((gx, gy), gr) in enumerate(zip(positions, radii)):
             distance = math.hypot(zx - gx, zy - gy)
             min_allowed = max(zr * 0.75, float(gr) * min_distance_to_gnb_factor)
-
             if distance < min_allowed:
                 warnings.append(
                     f"Zone '{zname}' is close to gNB {gi}: "
@@ -543,10 +257,8 @@ def validate_degradation_zones(
                 oy = float(other["y"])
                 oradius = float(other["radius"])
                 oname = other.get("name", f"zone_{zj}")
-
                 distance = math.hypot(zx - ox, zy - oy)
                 min_allowed = zr + oradius
-
                 if distance < min_allowed:
                     warnings.append(
                         f"Zone '{zname}' overlaps zone '{oname}': "
@@ -556,128 +268,241 @@ def validate_degradation_zones(
     return warnings
 
 
-def plot_scenario_hex(name, scenario, save_dir="scenario_maps_hex", show=False):
-    positions = scenario["gnb_positions"]
-    radii = scenario["coverage_radius"]
-    carriers = scenario["carrier_ids"]
-    prbs = scenario["max_prbs_per_gnb"]
-    slices = scenario.get("slices", [])
-    degradation_zones = scenario.get("degradation_zones", [])
+def osm_highway_style(highway_type):
+    major = {
+        "motorway",
+        "trunk",
+        "primary",
+        "secondary",
+        "tertiary",
+        "motorway_link",
+        "trunk_link",
+        "primary_link",
+        "secondary_link",
+        "tertiary_link",
+    }
+    minor = {"residential", "unclassified", "living_street"}
+    pedestrian = {"footway", "path", "pedestrian", "steps", "cycleway"}
 
-    fig, ax = plt.subplots(figsize=(12, 9))
+    if highway_type in major:
+        return (60, 72, 84, 215), 3
+    if highway_type in minor:
+        return (92, 106, 118, 185), 2
+    if highway_type in pedestrian:
+        return (130, 142, 150, 150), 1
 
-    all_x = []
-    all_y = []
+    return (105, 118, 128, 160), 1
 
-    for idx, ((x, y), radius, carrier_id, prb_count) in enumerate(
-        zip(positions, radii, carriers, prbs)
-    ):
-        verts = hexagon_vertices(x, y, radius)
 
-        polygon = Polygon(
-            verts,
-            closed=True,
-            fill=False,
-            linewidth=1.2,
-            alpha=0.7,
-        )
-        ax.add_patch(polygon)
+def rgba_css(color):
+    red, green, blue, alpha = color
+    return f"rgb({red},{green},{blue})", alpha / 255.0
 
-        ax.scatter([x], [y], s=35)
 
-        ax.text(
-            x + 8,
-            y + 8,
-            f"gNB {idx}\nC{carrier_id}\n{prb_count} PRB",
-            fontsize=7,
-        )
+def svg_points(points):
+    return " ".join(f"{x},{y}" for x, y in points)
 
-        all_x.extend(v[0] for v in verts)
-        all_y.extend(v[1] for v in verts)
 
-    for zone in degradation_zones:
+def svg_polyline(projector, points, color, width_px, extra_attrs=""):
+    stroke, opacity = rgba_css(color)
+    projected = svg_points(projector(x, y) for x, y in points)
+    return (
+        f'<polyline points="{projected}" fill="none" stroke="{stroke}" '
+        f'stroke-opacity="{opacity:.3f}" stroke-width="{width_px}" '
+        f'stroke-linecap="round" stroke-linejoin="round" {extra_attrs}/>'
+    )
+
+
+def scenario_map_layers(scenario):
+    net_path = resolve_sumo_net_path(scenario)
+    lanes = read_sumo_lanes(net_path)
+    osm_path = resolve_source_osm_path(scenario)
+    osm_highways = read_osm_highways(osm_path, net_path) if osm_path else []
+    return net_path, osm_path, lanes, osm_highways
+
+
+def plot_scenario_sumo_map(name, scenario, save_dir="scenario_maps_sumo", show=False):
+    from PIL import Image, ImageDraw
+
+    net_path, osm_path, lanes, osm_highways = scenario_map_layers(scenario)
+    width, height = 1200, 900
+    projector = SumoMapProjector(
+        scenario_bounds(scenario, lanes, osm_highways=osm_highways),
+        width,
+        height,
+    )
+
+    img = Image.new("RGB", (width, height), (248, 249, 250))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    for highway in osm_highways:
+        fill, width_px = osm_highway_style(highway["type"])
+        draw.line([projector(x, y) for x, y in highway["points"]], fill=fill, width=width_px)
+
+    for lane in lanes:
+        draw.line([projector(x, y) for x, y in lane], fill=(34, 126, 161, 95), width=2)
+
+    for (x, y), radius in zip(scenario["gnb_positions"], scenario["coverage_radius"]):
+        points = [projector(px, py) for px, py in hexagon_vertices(x, y, radius)]
+        draw.polygon(points, fill=(32, 126, 161, 26), outline=(32, 126, 161, 120))
+
+    for zone in scenario.get("degradation_zones", []):
         zx = float(zone["x"])
         zy = float(zone["y"])
         zr = float(zone["radius"])
-        loss_db = float(zone.get("loss_db", 0.0))
-        zone_name = zone.get("name", "zone")
-
-        circle_fill = Circle(
-            (zx, zy),
-            zr,
-            fill=True,
-            alpha=0.14,
-            linewidth=0,
-        )
-        ax.add_patch(circle_fill)
-
-        circle_border = Circle(
-            (zx, zy),
-            zr,
-            fill=False,
-            linestyle="--",
-            linewidth=2.0,
-            alpha=0.9,
-        )
-        ax.add_patch(circle_border)
-
-        ax.scatter([zx], [zy], s=35, marker="x")
-
-        ax.text(
-            zx + 8,
-            zy + 8,
-            f"{zone_name}\n-{loss_db:.0f} dB\nr={zr:.0f}",
-            fontsize=8,
+        x0, y0 = projector(zx - zr, zy - zr)
+        x1, y1 = projector(zx + zr, zy + zr)
+        draw.ellipse(
+            (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)),
+            fill=(217, 83, 79, 42),
+            outline=(217, 83, 79, 170),
+            width=2,
         )
 
-        all_x.extend([zx - zr, zx + zr])
-        all_y.extend([zy - zr, zy + zr])
+    for idx, (x, y) in enumerate(scenario["gnb_positions"]):
+        px, py = projector(x, y)
+        draw.regular_polygon((px, py, 10), n_sides=3, rotation=0, fill=(198, 44, 44, 255))
+        draw_centered_text(draw, (px, py - 20), f"gNB {idx}", fill=(95, 30, 30, 255))
 
-    margin = 100
+    title = (
+        f"{name} | gNBs={scenario['n_gnbs']} | UEs={scenario['n_ues']} | "
+        f"slices={format_slices(scenario.get('slices', []))}"
+    )
+    draw.rectangle((16, 16, width - 16, 50), fill=(255, 255, 255, 225), outline=(210, 214, 220, 255))
+    draw.text((26, 25), title, fill=(30, 35, 42, 255))
+    map_note = f"SUMO net: {net_path}"
+    if osm_path:
+        map_note = f"OSM highways + SUMO lanes | {map_note}"
+    draw.text((26, height - 28), map_note, fill=(82, 88, 96, 255))
 
-    ax.set_xlim(min(all_x) - margin, max(all_x) + margin)
-    ax.set_ylim(min(all_y) - margin, max(all_y) + margin)
-    ax.set_aspect("equal", adjustable="box")
-    ax.grid(True)
+    save_path = Path(save_dir)
+    save_path.mkdir(parents=True, exist_ok=True)
+    output_path = save_path / f"{name}_sumo_map.png"
+    img.save(output_path)
 
-    ax.set_xlabel("X position")
-    ax.set_ylabel("Y position")
+    if show:
+        img.show()
 
-    ax.set_title(
-        f"{name}\n"
-        f"gNBs={scenario['n_gnbs']} | "
-        f"UEs={scenario['n_ues']} | "
-        f"distribution={scenario['ue_distribution']} | "
-        f"slices={format_slices(slices)} | "
-        f"degradation zones={len(degradation_zones)}"
+    return output_path
+
+
+def export_scenario_sumo_svg(name, scenario, save_dir="scenario_maps_sumo"):
+    net_path, osm_path, lanes, osm_highways = scenario_map_layers(scenario)
+    width, height = 1200, 900
+    projector = SumoMapProjector(
+        scenario_bounds(scenario, lanes, osm_highways=osm_highways),
+        width,
+        height,
+    )
+
+    title = (
+        f"{name} | gNBs={scenario['n_gnbs']} | UEs={scenario['n_ues']} | "
+        f"slices={format_slices(scenario.get('slices', []))}"
+    )
+    map_note = f"SUMO net: {net_path}"
+    if osm_path:
+        map_note = f"OSM highways + SUMO lanes | {map_note}"
+
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" '
+            f'height="{height}" viewBox="0 0 {width} {height}">'
+        ),
+        '<rect width="100%" height="100%" fill="rgb(248,249,250)"/>',
+        '<g id="osm-highways">',
+    ]
+
+    for highway in osm_highways:
+        fill, width_px = osm_highway_style(highway["type"])
+        lines.append(svg_polyline(projector, highway["points"], fill, width_px))
+
+    lines.extend(['</g>', '<g id="sumo-lanes">'])
+    for lane in lanes:
+        lines.append(svg_polyline(projector, lane, (34, 126, 161, 95), 2))
+
+    lines.extend(['</g>', '<g id="gnb-coverage">'])
+    coverage_fill, coverage_opacity = rgba_css((32, 126, 161, 26))
+    coverage_stroke, coverage_stroke_opacity = rgba_css((32, 126, 161, 120))
+    for (x, y), radius in zip(scenario["gnb_positions"], scenario["coverage_radius"]):
+        points = [projector(px, py) for px, py in hexagon_vertices(x, y, radius)]
+        lines.append(
+            f'<polygon points="{svg_points(points)}" fill="{coverage_fill}" '
+            f'fill-opacity="{coverage_opacity:.3f}" stroke="{coverage_stroke}" '
+            f'stroke-opacity="{coverage_stroke_opacity:.3f}" stroke-width="1"/>'
+        )
+
+    lines.extend(['</g>', '<g id="degradation-zones">'])
+    for zone in scenario.get("degradation_zones", []):
+        zx = float(zone["x"])
+        zy = float(zone["y"])
+        zr = float(zone["radius"])
+        cx, cy = projector(zx, zy)
+        rx, _ = projector(zx + zr, zy)
+        _, ry = projector(zx, zy + zr)
+        fill, fill_opacity = rgba_css((217, 83, 79, 42))
+        stroke, stroke_opacity = rgba_css((217, 83, 79, 170))
+        lines.append(
+            f'<ellipse cx="{cx}" cy="{cy}" rx="{abs(rx - cx)}" ry="{abs(ry - cy)}" '
+            f'fill="{fill}" fill-opacity="{fill_opacity:.3f}" stroke="{stroke}" '
+            f'stroke-opacity="{stroke_opacity:.3f}" stroke-width="2"/>'
+        )
+
+    lines.extend(['</g>', '<g id="gnbs">'])
+    for idx, (x, y) in enumerate(scenario["gnb_positions"]):
+        px, py = projector(x, y)
+        triangle = [
+            (px, py - 10),
+            (px - 9, py + 7),
+            (px + 9, py + 7),
+        ]
+        lines.append(
+            f'<polygon points="{svg_points(triangle)}" fill="rgb(198,44,44)"/>'
+        )
+        lines.append(
+            f'<text x="{px}" y="{py - 16}" text-anchor="middle" '
+            f'font-family="DejaVu Sans, Arial, sans-serif" font-size="12" '
+            f'fill="rgb(95,30,30)">gNB {idx}</text>'
+        )
+
+    lines.extend(
+        [
+            '</g>',
+            '<g id="labels">',
+            (
+                f'<rect x="16" y="16" width="{width - 32}" height="34" '
+                f'fill="white" fill-opacity="0.882" stroke="rgb(210,214,220)"/>'
+            ),
+            (
+                f'<text x="26" y="37" font-family="DejaVu Sans, Arial, sans-serif" '
+                f'font-size="12" fill="rgb(30,35,42)">{escape(title)}</text>'
+            ),
+            (
+                f'<text x="26" y="{height - 18}" '
+                f'font-family="DejaVu Sans, Arial, sans-serif" font-size="12" '
+                f'fill="rgb(82,88,96)">{escape(map_note)}</text>'
+            ),
+            '</g>',
+            '</svg>',
+        ]
     )
 
     save_path = Path(save_dir)
     save_path.mkdir(parents=True, exist_ok=True)
-
-    output_path = save_path / f"{name}_hex.png"
-
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=200, bbox_inches="tight")
-
-    if show:
-        plt.show()
-    else:
-        plt.close(fig)
-
+    output_path = save_path / f"{name}_sumo_map.svg"
+    output_path.write_text("\n".join(lines), encoding="utf-8")
     return output_path
+
+
+def plot_scenario_hex(name, scenario, save_dir="scenario_maps_sumo", show=False):
+    return plot_scenario_sumo_map(name, scenario, save_dir=save_dir, show=show)
 
 
 if __name__ == "__main__":
     print("Available scenarios:")
 
     for name, scenario_cfg in scenarios.items():
-        warnings = validate_degradation_zones(
-            scenario_cfg,
-            min_distance_to_gnb_factor=0.18,
-            allow_zone_overlap=False,
-        )
-
+        warnings = validate_degradation_zones(scenario_cfg)
         print(
             f" - {name}: "
             f"gNBs={scenario_cfg['n_gnbs']}, "
@@ -686,18 +511,23 @@ if __name__ == "__main__":
             f"degradation_zones={len(scenario_cfg.get('degradation_zones', []))}, "
             f"warnings={len(warnings)}"
         )
-
         for warning in warnings:
             print(f"   WARNING: {warning}")
 
-    print("\nGenerating hex plots...")
+    print("\nGenerating SUMO map plots...")
 
     for scenario_name, scenario_cfg in scenarios.items():
-        output = plot_scenario_hex(
+        output = plot_scenario_sumo_map(
             scenario_name,
             scenario_cfg,
-            save_dir="scenario_maps_hex",
+            save_dir="scenario_maps_sumo",
             show=False,
         )
-
         print(f"Saved: {output}")
+
+        svg_output = export_scenario_sumo_svg(
+            scenario_name,
+            scenario_cfg,
+            save_dir="scenario_maps_sumo",
+        )
+        print(f"Saved: {svg_output}")

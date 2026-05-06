@@ -68,6 +68,8 @@ class ProportionalFair:
             prbs = ue_rbs[i]
             ue.prbs = prbs
             ue.bits = ue_bits[i]
+            ue.mcs = int(ue_mcs[i])
+            ue.spectral_efficiency = float(self.mcs_codeset.nominal_rate(ue_mcs[i]))
             if prbs:
                 snr_values = ue.snr[prb_i: prb_i + prbs]
                 ue.p = self.mcs_codeset.response(ue_mcs[i], snr_values)

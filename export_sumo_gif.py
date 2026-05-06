@@ -8,6 +8,7 @@ without matplotlib.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -45,6 +46,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export a SUMO simulation GIF.")
     parser.add_argument("--config", default="scenario/mobility/sim.sumocfg")
     parser.add_argument("--net", default="scenario/mobility/city.net.xml")
+    parser.add_argument(
+        "--gnb-layout",
+        default=None,
+        help="Optional gnb_layout.json from prepare_sumo_city.py.",
+    )
     parser.add_argument("--sumo-binary", default="sumo")
     parser.add_argument(
         "--scenario",
@@ -58,6 +64,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--height", type=int, default=760)
     parser.add_argument("--output", default="outputs/sumo_scenarios")
     return parser.parse_args()
+
+
+def read_gnb_layout(layout_path: Path):
+    with layout_path.open("r", encoding="utf-8") as f:
+        layout = json.load(f)
+
+    return [
+        (float(pos[0]), float(pos[1]), float(radius))
+        for pos, radius in zip(layout["gnb_positions"], layout["coverage_radius"])
+    ]
 
 
 def read_lanes(net_path: Path):
@@ -180,8 +196,8 @@ def render_frame(width, height, projector, lanes, gnbs, mobility, step):
     return img
 
 
-def export_scenario(args, scenario_name: str, output_path: Path, lanes) -> None:
-    gnbs = DEFAULT_GNBS[scenario_name]
+def export_scenario(args, scenario_name: str, output_path: Path, lanes, gnbs=None) -> None:
+    gnbs = gnbs if gnbs is not None else DEFAULT_GNBS[scenario_name]
     projector = Projector(world_bounds(lanes, gnbs), args.width, args.height)
     frames = []
     sumo = SumoMobilityWrapper(config_path=args.config, sumo_binary=args.sumo_binary)
@@ -249,10 +265,15 @@ def main() -> None:
     if batch:
         scenario_names = list(DEFAULT_GNBS)
     else:
-        if scenario_arg not in DEFAULT_GNBS:
+        if scenario_arg not in DEFAULT_GNBS and args.gnb_layout is None:
             valid = ", ".join(["all", *DEFAULT_GNBS])
-            raise ValueError(f"Unknown scenario '{scenario_arg}'. Valid choices: {valid}")
+            raise ValueError(
+                f"Unknown scenario '{scenario_arg}'. Valid choices: {valid}, "
+                "or pass --gnb-layout for a generated city scenario."
+            )
         scenario_names = [scenario_arg]
+
+    custom_gnbs = read_gnb_layout(Path(args.gnb_layout)) if args.gnb_layout else None
 
     for scenario_name in scenario_names:
         output_path = output_path_for_scenario(
@@ -261,7 +282,7 @@ def main() -> None:
             args.steps,
             batch=batch,
         )
-        export_scenario(args, scenario_name, output_path, lanes)
+        export_scenario(args, scenario_name, output_path, lanes, gnbs=custom_gnbs)
 
 
 if __name__ == "__main__":

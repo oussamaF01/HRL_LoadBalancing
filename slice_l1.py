@@ -193,6 +193,9 @@ class SliceL1eMBB:
         self.ues = [ue for ue in self.ues if ue.id not in ue_id_list]
 
     def slot(self):
+        if getattr(self, "wrapper_managed", False):
+            return
+
         if not self.external_ues:
             for slice_ran in self.slices_ran:
                 arrivals, departures = slice_ran.slot()

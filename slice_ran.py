@@ -68,8 +68,11 @@ class UE:
         self.slot_length = slot_length
         self.new_bits = 0
         self.bits = 0
+        self.scheduled_bits = 0
         self.dropped_bits = 0
+        self.dropped_bits_step = 0
         self.total_bits_arrived = 0
+        self.total_bits_dropped = 0
 
         # Delay
         self.wait_time = 0
@@ -100,16 +103,22 @@ class UE:
 
     def traffic_step(self):
         self.new_bits = self.traffic_source.step()
+        self.dropped_bits_step = 0
         self.total_bits_arrived += self.new_bits
         self.queue += self.new_bits
 
         if self.queue > self.buffer_size:
             overflow = self.queue - self.buffer_size
+            self.dropped_bits_step = overflow
             self.dropped_bits += overflow
+            self.total_bits_dropped += overflow
             self.queue = self.buffer_size
 
     def transmission_step(self, received):
-        if not received:
+        self.scheduled_bits = max(float(self.bits), 0.0)
+        if received:
+            self.bits = min(float(self.queue), self.scheduled_bits)
+        else:
             self.bits = 0
         self.queue = max(self.queue - self.bits, 0)
         self.th = self.a * self.th + self.b * self.bits / self.slot_length

@@ -11,9 +11,8 @@ Install training dependencies:
 Run:
     python train_worker.py
 
-The default curriculum is synthetic map-sweep training because it exposes the
-worker to broad coverage and many reassociation trajectories. Use
---curriculum sumo for road-constrained vehicle/person mobility checks.
+The default curriculum uses the active SUMO-backed scenarios exposed by
+senario_multi_gnodeb.py.
 """
 
 from pathlib import Path
@@ -36,6 +35,8 @@ from stable_baselines3.common.utils import get_schedule_fn
 from scenario_creator import create_env
 from senario_multi_gnodeb import scenarios
 from worker_agent import DEFAULT_SLICE_SLAS, WorkerMode, WorkerReassociationEnv
+
+ACTIVE_SUMO_SCENARIOS = list(scenarios)
 
 
 # ---------------------------------------------------------------------
@@ -93,97 +94,26 @@ PPO_KWARGS = {
 
 CURRICULUM = [
     {
-        "name": "stage_1_large_overlap",
-        "scenarios": [
-            "scenario_7gnb_hex_overlap",
-            "scenario_12gnb_two_ring",
-        ],
+        "name": "stage_1_local_city_sumo_dense",
+        "scenarios": ACTIVE_SUMO_SCENARIOS,
         "horizon": 15,
         "total_timesteps": 150_000,
         "promote_threshold": 0.55,
         "promote_window": 5_000,
         "min_timesteps_before_promotion": 40_000,
     },
-    {
-        "name": "stage_2_map_sweep",
-        "scenarios": [
-            "scenario_worker_12gnb_map_sweep",
-            "scenario_worker_16gnb_full_coverage",
-        ],
-        "horizon": 20,
-        "total_timesteps": 300_000,
-        "promote_threshold": 0.55,
-        "promote_window": 5_000,
-        "min_timesteps_before_promotion": 75_000,
-    },
-    {
-        "name": "stage_3_dense_generalization",
-        "scenarios": [
-            "scenario_worker_16gnb_full_coverage",
-            "scenario_3",
-            "scenario_dense_20",
-        ],
-        "horizon": 20,
-        "total_timesteps": 400_000,
-        "promote_threshold": 0.50,
-        "promote_window": 5_000,
-        "min_timesteps_before_promotion": 100_000,
-    },
-    {
-        "name": "stage_4_generalize",
-        "scenarios": [
-            "scenario_7gnb_hex_overlap",
-            "scenario_12gnb_two_ring",
-            "scenario_worker_12gnb_map_sweep",
-            "scenario_worker_16gnb_full_coverage",
-            "scenario_3",
-            "scenario_dense_20",
-        ],
-        "horizon": 20,
-        "total_timesteps": 300_000,
-        "promote_threshold": None,
-        "promote_window": 5_000,
-        "min_timesteps_before_promotion": 0,
-    },
 ]
 
 
 SUMO_CURRICULUM = [
     {
-        "name": "stage_1_sumo_city_corner",
-        "scenarios": [
-            "scenario_sumo_city_corner",
-        ],
+        "name": "stage_1_sumo_local_city_dense",
+        "scenarios": ACTIVE_SUMO_SCENARIOS,
         "horizon": 10,
         "total_timesteps": 100_000,
         "promote_threshold": 0.55,
         "promote_window": 5_000,
         "min_timesteps_before_promotion": 25_000,
-    },
-    {
-        "name": "stage_2_sumo_urban_mix",
-        "scenarios": [
-            "scenario_sumo_3gnb_urban",
-            "scenario_sumo_7gnb_hex_urban",
-        ],
-        "horizon": 15,
-        "total_timesteps": 200_000,
-        "promote_threshold": 0.55,
-        "promote_window": 5_000,
-        "min_timesteps_before_promotion": 50_000,
-    },
-    {
-        "name": "stage_3_sumo_generalize",
-        "scenarios": [
-            "scenario_sumo_city_corner",
-            "scenario_sumo_3gnb_urban",
-            "scenario_sumo_7gnb_hex_urban",
-        ],
-        "horizon": 20,
-        "total_timesteps": 300_000,
-        "promote_threshold": None,
-        "promote_window": 5_000,
-        "min_timesteps_before_promotion": 0,
     },
 ]
 
@@ -427,10 +357,15 @@ def make_env(
     if use_sumo_mobility:
         if int(sc.get("n_ues", 0)) > 0:
             reset_fixed_ue_population(env, sc, rng)
+            population_desc = f"{len(env.get_all_ues())} fixed UEs"
+        else:
+            population_desc = (
+                "SUMO vehicles/persons as UEs "
+                f"(auto_add={bool(sc.get('sumo_auto_add_ues', True))})"
+            )
         print(
             f"[make_env] {scenario_name}: using SUMO mobility "
-            f"from {sc.get('sumo_config_path')} with "
-            f"{len(env.get_all_ues())} fixed UEs"
+            f"from {sc.get('sumo_config_path')} with {population_desc}"
         )
         return env
 
