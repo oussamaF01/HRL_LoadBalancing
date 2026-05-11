@@ -3,13 +3,24 @@ import subprocess
 import time
 import socket
 import shutil
+from itertools import count
+
+
+_SUMO_CONNECTION_COUNTER = count()
 
 
 class SumoMobilityWrapper:
-    def __init__(self, config_path="scenario/mobility/sim.sumocfg", sumo_binary="sumo", port=8813):
+    def __init__(
+        self,
+        config_path="scenario/mobility/sim.sumocfg",
+        sumo_binary="sumo",
+        port=8813,
+        label=None,
+    ):
         self.config_path = config_path
         self.sumo_binary = sumo_binary
         self.port = port
+        self.label = label or f"sumo_{next(_SUMO_CONNECTION_COUNTER)}"
         self.started = False
         self.sumo_process = None
         self.traci = None
@@ -73,8 +84,10 @@ class SumoMobilityWrapper:
             # Give SUMO time to start up and open the port
             time.sleep(1)
 
-            # Connect traci to the running SUMO instance
-            traci.init(port=self.port)
+            # Connect traci to the running SUMO instance. A unique label lets
+            # multiple city scenarios stay alive in one Python process.
+            traci.init(port=self.port, label=self.label)
+            traci.switch(self.label)
             self.traci = traci
             self.started = True
         except Exception as e:
@@ -89,6 +102,7 @@ class SumoMobilityWrapper:
         if not self.started:
             raise RuntimeError("SUMO has not been started. Call start() first.")
 
+        self.traci.switch(self.label)
         self.traci.simulationStep()
         return self.get_mobility_state()
 
@@ -97,6 +111,7 @@ class SumoMobilityWrapper:
         persons = {}
 
         traci = self.traci
+        traci.switch(self.label)
 
         for vehicle_id in traci.vehicle.getIDList():
             x, y = traci.vehicle.getPosition(vehicle_id)
@@ -144,6 +159,7 @@ class SumoMobilityWrapper:
     def close(self):
         if self.started:
             try:
+                self.traci.switch(self.label)
                 self.traci.close()
             except Exception:
                 pass

@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">
+    <vType id="vehicles_night_0__passenger" vClass="passenger" speedFactor="0.95" sigma="0.20" />
+    <vType id="vehicles_night_1__passenger" vClass="passenger" speedFactor="0.95" sigma="0.20" />
+    <vType id="vehicles_night_2__passenger" vClass="passenger" speedFactor="0.95" sigma="0.20" />
+    <trip id="trip0" type="vehicles_night_0__passenger" depart="6.00" from="-587260075" to="-1349505050#2" />
+    <trip id="trip1" type="vehicles_night_0__passenger" depart="18.00" from="80718242#11" to="205034879#7" />
+    <trip id="trip2" type="vehicles_night_0__passenger" depart="19.00" from="-372873773#0" to="1022951936" />
+    <trip id="trip3" type="vehicles_night_0__passenger" depart="33.00" from="1113395226#1" to="26140194#6" />
+    <trip id="trip4" type="vehicles_night_0__passenger" depart="125.00" from="34464972#5" to="317803961#0" />
+    <trip id="trip5" type="vehicles_night_0__passenger" depart="126.00" from="93186248#1" to="-315759096#0" />
+    <trip id="trip6" type="vehicles_night_0__passenger" depart="127.00" from="137468104#3" to="-26704817#0" />
+    <trip id="trip7" type="vehicles_night_0__passenger" depart="137.00" from="284830091" to="51907414#0" />
+    <trip id="trip8" type="vehicles_night_0__passenger" depart="145.00" from="79399335#2" to="-315759092#3" />
+    <trip id="trip9" type="vehicles_night_0__passenger" depart="148.00" from="-81240303#2" to="317803961#0" />
+    <trip id="trip10" type="vehicles_night_0__passenger" depart="169.00" from="30718908#8" to="78441401#0" />
+    <trip id="trip11" type="vehicles_night_0__passenger" depart="174.00" from="-230330760#1" to="26140198#6" />
+    <trip id="trip12" type="vehicles_night_0__passenger" depart="203.00" from="-297086763#0" to="996366017#0" />
+    <trip id="trip13" type="vehicles_night_0__passenger" depart="216.00" from="37952342#0" to="50832113#5" />
+    <trip id="trip14" type="vehicles_night_0__passenger" depart="223.00" from="283269041#1" to="-80718392#1" />
+    <trip id="trip15" type="vehicles_night_0__passenger" depart="248.00" from="-1349505082#0" to="283269037#0" />
+    <trip id="trip16" type="vehicles_night_0__passenger" depart="259.00" from="-272595158#1" to="-272595158#7" />
+    <trip id="trip17" type="vehicles_night_0__passenger" depart="296.00" from="-34464972#5" to="93186248#2" />
+    <trip id="trip18" type="vehicles_night_1__passenger" depart="335.00" from="-48176267#10" to="996366004#1" />
+    <trip id="trip19" type="vehicles_night_1__passenger" depart="369.00" from="315759089#1" to="315759080#2" />
+    <trip id="trip20" type="vehicles_night_1__passenger" depart="379.00" from="1061158116#1" to="231009681#0" />
+    <trip id="trip21" type="vehicles_night_1__passenger" depart="469.00" from="227822441#5" to="51907414#1" />
+    <trip id="trip22" type="vehicles_night_1__passenger" depart="545.00" from="-54051239#1" to="-624652991#3" />
+    <trip id="trip23" type="vehicles_night_1__passenger" depart="613.00" from="-319141881" to="283269049#0" />
+    <trip id="trip24" type="vehicles_night_1__passenger" depart="625.00" from="-319141881" to="77020070#1" />
+    <trip id="trip25" type="vehicles_night_1__passenger" depart="649.00" from="32826501#2" to="-297086763#1" />
+    <trip id="trip26" type="vehicles_night_1__passenger" depart="659.00" from="-1022951934#0" to="-26140198#8" />
+    <trip id="trip27" type="vehicles_night_1__passenger" depart="728.00" from="230330760#4" to="315759080#1" />
+    <trip id="trip28" type="vehicles_night_1__passenger" depart="740.00" from="-26140198#3" to="-154932241#0" />
+    <trip id="trip29" type="vehicles_night_1__passenger" depart="872.00" from="-352402431#0" to="-733069588#3" />
+    <trip id="trip30" type="vehicles_night_1__passenger" depart="893.00" from="-230330760#5" to="732468052#2" />
+    <trip id="trip31" type="vehicles_night_2__passenger" depart="923.00" from="-89231504#0" to="283269045" />
+    <trip id="trip32" type="vehicles_night_2__passenger" depart="1126.00" from="-78441428#5" to="-297086763#2" />
+    <trip id="trip33" type="vehicles_night_2__passenger" depart="1135.00" from="-297086763#2" to="227822441#4" />
+    <trip id="trip34" type="vehicles_night_2__passenger" depart="1144.00" from="81240303#2" to="-81240303#1" />
+    <trip id="trip35" type="vehicles_night_2__passenger" depart="1206.00" from="367347862#1" to="1436946537" />
+    <trip id="trip36" type="vehicles_night_2__passenger" depart="1277.00" from="321206026#1" to="80718242#17" />
+    <trip id="trip37" type="vehicles_night_2__passenger" depart="1300.00" from="80718242#11" to="79399335#2" />
+    <trip id="trip38" type="vehicles_night_2__passenger" depart="1308.00" from="30718908#3" to="317803960" />
+    <trip id="trip39" type="vehicles_night_2__passenger" depart="1361.00" from="-137468104#0" to="267431165#1" />
+    <trip id="trip40" type="vehicles_night_2__passenger" depart="1580.00" from="-732468052#1" to="227822441#2" />
+    <trip id="trip41" type="vehicles_night_2__passenger" depart="1589.00" from="1285638960" to="30718908#3" />
+    <trip id="trip42" type="vehicles_night_2__passenger" depart="1831.00" from="77020077" to="1488536680#2" />
+    <trip id="trip43" type="vehicles_night_2__passenger" depart="1988.00" from="-283269045" to="-26140198#7" />
+    <trip id="trip44" type="vehicles_night_2__passenger" depart="1989.00" from="-297086763#1" to="283269043#0" />
+    <trip id="trip45" type="vehicles_night_2__passenger" depart="2152.00" from="272595158#6" to="315751666#2" />
+    <trip id="trip46" type="vehicles_night_2__passenger" depart="2190.00" from="-589077225" to="-205029426#1" />
+    <trip id="trip47" type="vehicles_night_2__passenger" depart="2230.00" from="-26140194#4" to="996366005#1" />
+    <trip id="trip48" type="vehicles_night_2__passenger" depart="2354.00" from="24922839#1" to="-317875314#6" />
+    <trip id="trip49" type="vehicles_night_2__passenger" depart="2386.00" from="-48176267#12" to="-78441428#6" />
+</routes>

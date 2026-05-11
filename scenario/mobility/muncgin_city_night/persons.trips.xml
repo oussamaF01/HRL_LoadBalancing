@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">
+    <person id="person0" depart="24.00">
+        <personTrip from="-4564482#2" to="osm_extra:350826653" walkFactor="0.75" />
+    </person>
+    <person id="person1" depart="127.00">
+        <personTrip from="3812984#0" to="-148881875#0" walkFactor="0.75" />
+    </person>
+    <person id="person2" depart="182.00">
+        <personTrip from="257683432#2" to="216110865" walkFactor="0.75" />
+    </person>
+    <person id="person3" depart="861.00">
+        <personTrip from="1285216792" to="4645376#1" walkFactor="0.75" />
+    </person>
+    <person id="person4" depart="921.00">
+        <personTrip from="osm_extra:350826672" to="-365018746" walkFactor="0.75" />
+    </person>
+    <person id="person5" depart="930.00">
+        <personTrip from="30750675#1" to="-148881875#1" walkFactor="0.75" />
+    </person>
+    <person id="person6" depart="1557.00">
+        <personTrip from="osm_extra:1414179510" to="-148881875#1" walkFactor="0.75" />
+    </person>
+    <person id="person7" depart="1738.00">
+        <personTrip from="102602041#1" to="-3812984#0" walkFactor="0.75" />
+    </person>
+    <person id="person8" depart="2157.00">
+        <personTrip from="-25693733#1" to="osm_extra:277462019" walkFactor="0.75" />
+    </person>
+    <person id="person9" depart="2450.00">
+        <personTrip from="145571048#0" to="-47722608#0" walkFactor="0.75" />
+    </person>
+</routes>

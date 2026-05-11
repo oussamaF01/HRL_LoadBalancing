@@ -405,6 +405,9 @@ class MultiScenarioWorkerEnv(WorkerReassociationEnv):
         bad_pool_size=20,
         warmup_steps=3,
         mode_balance_prob=0.50,
+        cache_scenarios=False,
+        scenario_switch_episodes=25,
+        sumo_bootstrap_steps=60,
     ):
         if not scenario_names:
             raise ValueError("scenario_names must not be empty.")
@@ -423,6 +426,9 @@ class MultiScenarioWorkerEnv(WorkerReassociationEnv):
         self.bad_pool_size = int(bad_pool_size)
         self.warmup_steps = int(warmup_steps)
         self.mode_balance_prob = float(np.clip(mode_balance_prob, 0.0, 1.0))
+        self.cache_scenarios = bool(cache_scenarios)
+        self.scenario_switch_episodes = max(1, int(scenario_switch_episodes))
+        self.sumo_bootstrap_steps = max(0, int(sumo_bootstrap_steps))
         self.current_task_info = {}
 
         self.episode_idx = 0
@@ -430,24 +436,38 @@ class MultiScenarioWorkerEnv(WorkerReassociationEnv):
 
         self.base_envs = {}
 
-        for i, scenario_name in enumerate(self.scenario_names):
-            self.base_envs[scenario_name] = make_env(
-                scenario_name=scenario_name,
-                seed=self.seed + i,
-                slots_per_step=self.slots_per_step,
-                max_episode_steps=self.max_episode_steps,
-                step_dt=self.step_dt,
-                mobility_dt=self.mobility_dt,
-                radio_substeps=self.radio_substeps,
-            ).unwrapped
-
         initial_scenario = self.scenario_names[0]
         self.current_scenario_name = initial_scenario
+        self.base_envs[initial_scenario] = self._make_base_env(initial_scenario)
 
         super().__init__(
             base_env=self.base_envs[initial_scenario],
             horizon=self.horizon_setting,
         )
+
+    def _make_base_env(self, scenario_name):
+        scenario_seed = self.seed + self.scenario_index.get(scenario_name, 0)
+        return make_env(
+            scenario_name=scenario_name,
+            seed=scenario_seed,
+            slots_per_step=self.slots_per_step,
+            max_episode_steps=self.max_episode_steps,
+            step_dt=self.step_dt,
+            mobility_dt=self.mobility_dt,
+            radio_substeps=self.radio_substeps,
+        ).unwrapped
+
+    def _get_base_env(self, scenario_name):
+        if scenario_name in self.base_envs:
+            return self.base_envs[scenario_name]
+
+        if not self.cache_scenarios:
+            for env in self.base_envs.values():
+                env.close()
+            self.base_envs.clear()
+
+        self.base_envs[scenario_name] = self._make_base_env(scenario_name)
+        return self.base_envs[scenario_name]
 
     def _safe_serving_load(self, ue):
         serving_gnb_id = getattr(ue, "serving_gnb", None)
@@ -626,6 +646,22 @@ class MultiScenarioWorkerEnv(WorkerReassociationEnv):
         )
         reset_fixed_ue_population(self.base_env, scenario, population_rng)
 
+    def _inject_fallback_training_population(self, scenario_name, episode_seed):
+        scenario = dict(scenarios[scenario_name])
+        scenario["n_ues"] = max(int(scenario.get("n_ues", 0)), 40)
+        scenario["ue_distribution"] = scenario.get("ue_distribution") or "map_wide"
+
+        scenario_offset = self.scenario_index.get(scenario_name, 0) + 1
+        population_rng = np.random.default_rng(
+            int(episode_seed) + 50_000 * scenario_offset
+        )
+        reset_fixed_ue_population(self.base_env, scenario, population_rng)
+        print(
+            f"[worker reset] {scenario_name}: SUMO had no active UEs after "
+            f"{self.sumo_bootstrap_steps} bootstrap steps; injected "
+            f"{len(self.base_env.get_all_ues())} synthetic training UEs."
+        )
+
     def reset(self, seed=None, options=None):
         if seed is not None:
             self.rng = np.random.default_rng(seed)
@@ -633,9 +669,15 @@ class MultiScenarioWorkerEnv(WorkerReassociationEnv):
         self.episode_idx += 1
         episode_seed = int(seed) if seed is not None else self.seed + self.episode_idx
 
-        scenario_name = str(self.rng.choice(self.scenario_names))
+        if self.episode_idx == 1:
+            scenario_name = self.current_scenario_name
+        elif (self.episode_idx - 1) % self.scenario_switch_episodes == 0:
+            scenario_name = str(self.rng.choice(self.scenario_names))
+        else:
+            scenario_name = self.current_scenario_name
+
         self.current_scenario_name = scenario_name
-        self.base_env = self.base_envs[scenario_name]
+        self.base_env = self._get_base_env(scenario_name)
 
         self.base_env.reset(seed=episode_seed)
         self._reset_episode_population(scenario_name, episode_seed)
@@ -647,6 +689,18 @@ class MultiScenarioWorkerEnv(WorkerReassociationEnv):
             if terminated or truncated:
                 self.base_env.reset(seed=episode_seed)
                 self._reset_episode_population(scenario_name, episode_seed)
+
+        if not self.base_env.get_all_ues() and scenarios[scenario_name].get("mobility_backend") == "sumo":
+            for _ in range(self.sumo_bootstrap_steps):
+                dummy_action = self.base_env.action_space.sample()
+                _, _, terminated, truncated, _ = self.base_env.step(dummy_action)
+                if self.base_env.get_all_ues():
+                    break
+                if terminated or truncated:
+                    self.base_env.reset(seed=episode_seed)
+
+        if not self.base_env.get_all_ues():
+            self._inject_fallback_training_population(scenario_name, episode_seed)
 
         mode = self._select_training_mode()
         ue = self._select_bad_ue(mode=mode)
@@ -681,6 +735,11 @@ class MultiScenarioWorkerEnv(WorkerReassociationEnv):
 
     def _feasibility_key(self, ue_id):
         return (self.current_scenario_name, int(ue_id))
+
+    def close(self):
+        for env in self.base_envs.values():
+            env.close()
+        super().close()
 
 
 # ---------------------------------------------------------------------

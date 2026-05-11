@@ -8,7 +8,7 @@
     <prefix value="veh"/>
     <vehicle-class value="passenger"/>
     <validate value="True"/>
-    <end value="1800.0"/>
+    <end value="2500.0"/>
     <period value="4.0"/>
 </configuration>
 -->
@@ -29,7 +29,7 @@
 
     <time>
         <begin value="0.0"/>
-        <end value="1800.0"/>
+        <end value="2500.0"/>
     </time>
 
     <report>

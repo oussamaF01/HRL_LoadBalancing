@@ -1,0 +1,248 @@
+{
+  "city": "deggendorf_city",
+  "demand_profile": "night",
+  "demand_profile_description": "Night profile: few UEs, decreasing demand, occasional random existence.",
+  "source_osm_path": "city_senario/deggendorf_map.osm",
+  "sumo_config_path": "scenario/mobility/deggendorf_city_night/sim.sumocfg",
+  "sumo_net_path": "scenario/mobility/deggendorf_city_night/deggendorf_city.net.xml",
+  "n_ues": 0,
+  "slices": [
+    {
+      "type": "eMBB",
+      "count": 3
+    },
+    {
+      "type": "URLLC",
+      "count": 1
+    }
+  ],
+  "sumo_auto_add_ues": true,
+  "sumo_vehicle_slice_type": "eMBB",
+  "sumo_person_slice_type": "URLLC",
+  "sumo_vehicle_speed_factor": 0.95,
+  "sumo_demand_segments": {
+    "vehicles": [
+      {
+        "begin": 0,
+        "end": 300,
+        "period": 18.0,
+        "binomial": 20
+      },
+      {
+        "begin": 300,
+        "end": 900,
+        "period": 35.0,
+        "binomial": 20
+      },
+      {
+        "begin": 900,
+        "end": 2500,
+        "period": 75.0,
+        "binomial": 15
+      }
+    ],
+    "persons": [
+      {
+        "begin": 0,
+        "end": 420,
+        "period": 45.0,
+        "binomial": 15
+      },
+      {
+        "begin": 420,
+        "end": 1200,
+        "period": 90.0,
+        "binomial": 10
+      },
+      {
+        "begin": 1200,
+        "end": 2500,
+        "period": 180.0,
+        "binomial": 8
+      }
+    ]
+  },
+  "gnb_positions": [
+    [
+      152.475,
+      91.73
+    ],
+    [
+      374.257,
+      91.73
+    ],
+    [
+      596.039,
+      91.73
+    ],
+    [
+      817.82,
+      91.73
+    ],
+    [
+      1039.602,
+      91.73
+    ],
+    [
+      1261.384,
+      91.73
+    ],
+    [
+      263.366,
+      336.343
+    ],
+    [
+      485.148,
+      336.343
+    ],
+    [
+      706.93,
+      336.343
+    ],
+    [
+      928.711,
+      336.343
+    ],
+    [
+      1150.493,
+      336.343
+    ],
+    [
+      1372.275,
+      336.343
+    ],
+    [
+      152.475,
+      580.957
+    ],
+    [
+      374.257,
+      580.957
+    ],
+    [
+      596.039,
+      580.957
+    ],
+    [
+      817.82,
+      580.957
+    ],
+    [
+      1039.602,
+      580.957
+    ],
+    [
+      1261.384,
+      580.957
+    ],
+    [
+      263.366,
+      825.57
+    ],
+    [
+      485.148,
+      825.57
+    ],
+    [
+      706.93,
+      825.57
+    ],
+    [
+      928.711,
+      825.57
+    ],
+    [
+      1150.493,
+      825.57
+    ],
+    [
+      1372.275,
+      825.57
+    ]
+  ],
+  "coverage_radius": [
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0,
+    245.0
+  ],
+  "carrier_ids": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "max_prbs_per_gnb": [
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150
+  ],
+  "candidate_target": {
+    "min_candidate_gnbs": 3,
+    "min_coverage_fraction": 0.85,
+    "achieved_coverage_fraction": 0.8700731228821117,
+    "auto_tuned_radius": true,
+    "base_coverage_radius": 145.0
+  }
+}

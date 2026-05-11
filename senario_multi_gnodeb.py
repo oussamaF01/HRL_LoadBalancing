@@ -4,17 +4,52 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 from pathlib import Path
 
-from senario_sumo import (
-    scenario_sumo_berlin_city,
-    scenario_sumo_deggendorf_city,
-    scenario_sumo_muncgin_city,
-)
+from senario_sumo import scenarios
 
 
-scenarios = {
-    "scenario_sumo_muncgin_city": scenario_sumo_muncgin_city,
-    "scenario_sumo_berlin_city": scenario_sumo_berlin_city,
-    "scenario_sumo_deggendorf_city": scenario_sumo_deggendorf_city,
+ROAD_STYLES = {
+    "motorway": ((199, 62, 58, 230), 6),
+    "motorway_link": ((216, 108, 95, 220), 5),
+    "trunk": ((216, 108, 40, 225), 5),
+    "trunk_link": ((227, 139, 69, 215), 4),
+    "primary": ((217, 155, 35, 225), 5),
+    "primary_link": ((229, 178, 76, 215), 4),
+    "secondary": ((75, 143, 85, 220), 4),
+    "secondary_link": ((106, 170, 114, 210), 3),
+    "tertiary": ((61, 120, 181, 215), 4),
+    "tertiary_link": ((104, 151, 197, 205), 3),
+    "residential": ((107, 114, 128, 190), 2),
+    "living_street": ((124, 135, 150, 180), 2),
+    "unclassified": ((120, 129, 141, 185), 2),
+    "service": ((154, 161, 170, 165), 2),
+    "pedestrian": ((139, 92, 246, 225), 3),
+    "footway": ((155, 119, 220, 220), 2),
+    "cycleway": ((15, 159, 143, 230), 3),
+    "path": ((20, 184, 166, 215), 2),
+    "steps": ((161, 98, 7, 220), 2),
+    "track": ((138, 111, 77, 165), 2),
+    "railway.rail": ((17, 24, 39, 235), 3),
+    "railway.light_rail": ((55, 65, 81, 225), 3),
+    "railway.tram": ((75, 85, 99, 220), 3),
+    "railway.subway": ((17, 24, 39, 225), 3),
+    "railway.platform": ((100, 116, 139, 145), 1),
+    "railway.platform_edge": ((100, 116, 139, 145), 1),
+    "railway.construction": ((148, 163, 184, 130), 1),
+    "railway.proposed": ((148, 163, 184, 115), 1),
+}
+
+DEFAULT_ROAD_STYLE = ((138, 148, 163, 175), 2)
+
+OSM_EXTRA_SUMO_TYPES = {
+    "footway",
+    "path",
+    "cycleway",
+    "pedestrian",
+    "steps",
+    "railway.rail",
+    "railway.light_rail",
+    "railway.tram",
+    "railway.subway",
 }
 
 
@@ -53,12 +88,25 @@ def resolve_sumo_net_path(scenario):
     return net_path
 
 
+def normalize_highway_type(road_type):
+    if not road_type:
+        return "road"
+    if road_type.startswith("railway."):
+        return road_type
+    return road_type.removeprefix("highway.")
+
+
+def road_style(road_type):
+    return ROAD_STYLES.get(normalize_highway_type(road_type), DEFAULT_ROAD_STYLE)
+
+
 def read_sumo_lanes(net_path):
     root = ET.parse(net_path).getroot()
     lanes = []
     for edge in root.findall("edge"):
         if edge.get("function") == "internal":
             continue
+        road_type = normalize_highway_type(edge.get("type"))
         for lane in edge.findall("lane"):
             shape = lane.get("shape")
             if not shape:
@@ -68,7 +116,14 @@ def read_sumo_lanes(net_path):
                 x, y = item.split(",")[:2]
                 points.append((float(x), float(y)))
             if len(points) >= 2:
-                lanes.append(points)
+                lanes.append(
+                    {
+                        "points": points,
+                        "type": road_type,
+                        "edge_id": edge.get("id", ""),
+                        "lane_id": lane.get("id", ""),
+                    }
+                )
     return lanes
 
 
@@ -77,7 +132,7 @@ def scenario_bounds(scenario, lanes, osm_highways=None):
     ys = []
 
     for lane in lanes:
-        for x, y in lane:
+        for x, y in lane["points"]:
             xs.append(x)
             ys.append(y)
 
@@ -157,7 +212,8 @@ def read_osm_highways(osm_path, net_path):
     highways = []
     for way in root.findall("way"):
         highway_tag = way.find("tag[@k='highway']")
-        if highway_tag is None:
+        railway_tag = way.find("tag[@k='railway']")
+        if highway_tag is None and railway_tag is None:
             continue
 
         points = []
@@ -167,7 +223,11 @@ def read_osm_highways(osm_path, net_path):
                 points.append(point)
 
         if len(points) >= 2:
-            highways.append({"points": points, "type": highway_tag.get("v", "road")})
+            if highway_tag is not None:
+                way_type = highway_tag.get("v", "road")
+            else:
+                way_type = f"railway.{railway_tag.get('v', 'rail')}"
+            highways.append({"points": points, "type": way_type})
 
     return highways
 
@@ -269,29 +329,7 @@ def validate_degradation_zones(
 
 
 def osm_highway_style(highway_type):
-    major = {
-        "motorway",
-        "trunk",
-        "primary",
-        "secondary",
-        "tertiary",
-        "motorway_link",
-        "trunk_link",
-        "primary_link",
-        "secondary_link",
-        "tertiary_link",
-    }
-    minor = {"residential", "unclassified", "living_street"}
-    pedestrian = {"footway", "path", "pedestrian", "steps", "cycleway"}
-
-    if highway_type in major:
-        return (60, 72, 84, 215), 3
-    if highway_type in minor:
-        return (92, 106, 118, 185), 2
-    if highway_type in pedestrian:
-        return (130, 142, 150, 150), 1
-
-    return (105, 118, 128, 160), 1
+    return road_style(highway_type)
 
 
 def rgba_css(color):
@@ -318,7 +356,85 @@ def scenario_map_layers(scenario):
     lanes = read_sumo_lanes(net_path)
     osm_path = resolve_source_osm_path(scenario)
     osm_highways = read_osm_highways(osm_path, net_path) if osm_path else []
+    if any(lane["edge_id"].startswith("osm_extra:") for lane in lanes):
+        osm_highways = [
+            highway
+            for highway in osm_highways
+            if normalize_highway_type(highway["type"]) not in OSM_EXTRA_SUMO_TYPES
+        ]
     return net_path, osm_path, lanes, osm_highways
+
+
+def sumo_extra_lane_count(lanes):
+    return sum(1 for lane in lanes if lane["edge_id"].startswith("osm_extra:"))
+
+
+def is_sumo_extra_lane(lane):
+    return lane["edge_id"].startswith("osm_extra:")
+
+
+def draw_lane_groups(draw, projector, lanes):
+    lane_groups = grouped_by_type(lanes)
+    for road_type in road_layer_order(lane_groups):
+        fill, width_px = road_style(road_type)
+        for lane in lane_groups[road_type]:
+            draw.line(
+                [projector(x, y) for x, y in lane["points"]],
+                fill=fill,
+                width=width_px,
+            )
+
+
+def svg_lane_group_lines(projector, lanes):
+    lines = []
+    lane_groups = grouped_by_type(lanes)
+    for road_type in road_layer_order(lane_groups):
+        fill, width_px = road_style(road_type)
+        for lane in lane_groups[road_type]:
+            lines.append(svg_polyline(projector, lane["points"], fill, width_px))
+    return lines
+
+
+def road_layer_order(road_types):
+    order = [
+        "path",
+        "footway",
+        "cycleway",
+        "steps",
+        "track",
+        "service",
+        "residential",
+        "living_street",
+        "unclassified",
+        "tertiary",
+        "tertiary_link",
+        "secondary",
+        "secondary_link",
+        "primary",
+        "primary_link",
+        "trunk",
+        "trunk_link",
+        "motorway",
+        "motorway_link",
+        "pedestrian",
+        "railway.platform",
+        "railway.platform_edge",
+        "railway.proposed",
+        "railway.construction",
+        "railway.tram",
+        "railway.subway",
+        "railway.light_rail",
+        "railway.rail",
+    ]
+    normalized = {normalize_highway_type(road_type) for road_type in road_types}
+    return [name for name in order if name in normalized] + sorted(normalized - set(order))
+
+
+def grouped_by_type(items):
+    groups = {}
+    for item in items:
+        groups.setdefault(normalize_highway_type(item["type"]), []).append(item)
+    return groups
 
 
 def plot_scenario_sumo_map(name, scenario, save_dir="scenario_maps_sumo", show=False):
@@ -335,12 +451,22 @@ def plot_scenario_sumo_map(name, scenario, save_dir="scenario_maps_sumo", show=F
     img = Image.new("RGB", (width, height), (248, 249, 250))
     draw = ImageDraw.Draw(img, "RGBA")
 
-    for highway in osm_highways:
-        fill, width_px = osm_highway_style(highway["type"])
-        draw.line([projector(x, y) for x, y in highway["points"]], fill=fill, width=width_px)
+    osm_groups = grouped_by_type(osm_highways)
+    for road_type in road_layer_order(osm_groups):
+        fill, width_px = osm_highway_style(road_type)
+        osm_fill = (*fill[:3], min(fill[3], 125))
+        for highway in osm_groups[road_type]:
+            draw.line(
+                [projector(x, y) for x, y in highway["points"]],
+                fill=osm_fill,
+                width=max(1, width_px),
+            )
 
-    for lane in lanes:
-        draw.line([projector(x, y) for x, y in lane], fill=(34, 126, 161, 95), width=2)
+    base_lanes = [lane for lane in lanes if not is_sumo_extra_lane(lane)]
+    extra_lanes = [lane for lane in lanes if is_sumo_extra_lane(lane)]
+    lane_groups = grouped_by_type(lanes)
+    draw_lane_groups(draw, projector, base_lanes)
+    draw_lane_groups(draw, projector, extra_lanes)
 
     for (x, y), radius in zip(scenario["gnb_positions"], scenario["coverage_radius"]):
         points = [projector(px, py) for px, py in hexagon_vertices(x, y, radius)]
@@ -366,13 +492,19 @@ def plot_scenario_sumo_map(name, scenario, save_dir="scenario_maps_sumo", show=F
 
     title = (
         f"{name} | gNBs={scenario['n_gnbs']} | UEs={scenario['n_ues']} | "
+        f"profile={scenario.get('demand_profile', 'default')} | "
         f"slices={format_slices(scenario.get('slices', []))}"
     )
     draw.rectangle((16, 16, width - 16, 50), fill=(255, 255, 255, 225), outline=(210, 214, 220, 255))
     draw.text((26, 25), title, fill=(30, 35, 42, 255))
-    map_note = f"SUMO net: {net_path}"
+    sumo_road_types = ", ".join(road_layer_order(lane_groups))
+    extra_count = sumo_extra_lane_count(lanes)
+    map_note = (
+        f"SUMO roads={len(lanes)} lanes, OSM-extra-in-SUMO={extra_count} "
+        f"({sumo_road_types}) | net: {net_path}"
+    )
     if osm_path:
-        map_note = f"OSM highways + SUMO lanes | {map_note}"
+        map_note = f"OSM background + {map_note}"
     draw.text((26, height - 28), map_note, fill=(82, 88, 96, 255))
 
     save_path = Path(save_dir)
@@ -397,11 +529,18 @@ def export_scenario_sumo_svg(name, scenario, save_dir="scenario_maps_sumo"):
 
     title = (
         f"{name} | gNBs={scenario['n_gnbs']} | UEs={scenario['n_ues']} | "
+        f"profile={scenario.get('demand_profile', 'default')} | "
         f"slices={format_slices(scenario.get('slices', []))}"
     )
-    map_note = f"SUMO net: {net_path}"
+    lane_groups = grouped_by_type(lanes)
+    sumo_road_types = ", ".join(road_layer_order(lane_groups))
+    extra_count = sumo_extra_lane_count(lanes)
+    map_note = (
+        f"SUMO roads={len(lanes)} lanes, OSM-extra-in-SUMO={extra_count} "
+        f"({sumo_road_types}) | net: {net_path}"
+    )
     if osm_path:
-        map_note = f"OSM highways + SUMO lanes | {map_note}"
+        map_note = f"OSM background + {map_note}"
 
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -413,13 +552,19 @@ def export_scenario_sumo_svg(name, scenario, save_dir="scenario_maps_sumo"):
         '<g id="osm-highways">',
     ]
 
-    for highway in osm_highways:
-        fill, width_px = osm_highway_style(highway["type"])
-        lines.append(svg_polyline(projector, highway["points"], fill, width_px))
+    osm_groups = grouped_by_type(osm_highways)
+    for road_type in road_layer_order(osm_groups):
+        fill, width_px = osm_highway_style(road_type)
+        osm_fill = (*fill[:3], min(fill[3], 125))
+        for highway in osm_groups[road_type]:
+            lines.append(svg_polyline(projector, highway["points"], osm_fill, max(1, width_px)))
 
+    base_lanes = [lane for lane in lanes if not is_sumo_extra_lane(lane)]
+    extra_lanes = [lane for lane in lanes if is_sumo_extra_lane(lane)]
     lines.extend(['</g>', '<g id="sumo-lanes">'])
-    for lane in lanes:
-        lines.append(svg_polyline(projector, lane, (34, 126, 161, 95), 2))
+    lines.extend(svg_lane_group_lines(projector, base_lanes))
+    lines.extend(['</g>', '<g id="sumo-extra-lanes">'])
+    lines.extend(svg_lane_group_lines(projector, extra_lanes))
 
     lines.extend(['</g>', '<g id="gnb-coverage">'])
     coverage_fill, coverage_opacity = rgba_css((32, 126, 161, 26))

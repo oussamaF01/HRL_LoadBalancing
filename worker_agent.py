@@ -28,6 +28,7 @@ class WorkerMode(IntEnum):
     THROUGHPUT_REPAIR = 0
     LOAD_OFFLOAD = 1
     LATENCY_PROTECT = 2
+    CONNECTIVITY_RESTORE = 3
     RELIABILITY_PROTECT = 3
     STABILITY_PRESERVE = 4
 
@@ -36,9 +37,16 @@ MODE_NAMES = {
     WorkerMode.THROUGHPUT_REPAIR: "throughput-repair",
     WorkerMode.LOAD_OFFLOAD: "load-offload",
     WorkerMode.LATENCY_PROTECT: "latency-protect",
-    WorkerMode.RELIABILITY_PROTECT: "reliability-protect",
+    WorkerMode.CONNECTIVITY_RESTORE: "connectivity-restore",
     WorkerMode.STABILITY_PRESERVE: "stability-preserve",
 }
+
+MANAGER_WORKER_MODES = [
+    WorkerMode.THROUGHPUT_REPAIR,
+    WorkerMode.LATENCY_PROTECT,
+    WorkerMode.CONNECTIVITY_RESTORE,
+    WorkerMode.LOAD_OFFLOAD,
+]
 
 
 PRIMARY_CODES = [
@@ -737,7 +745,7 @@ def update_feasibility_hint(
     alpha_env: float = 0.02,
     xi_partial: float = 0.50,
 ) -> float:
-    f = float(np.clip(f_old, 0.0, 1.0))
+    f = float(np.clip(f_old, 0.1, 0.9))
     if primary == "SUCCESS":
         f = f + alpha * (1.0 - f)
     elif modifier == "PARTIAL_SUCCESS":
@@ -746,4 +754,4 @@ def update_feasibility_hint(
         f = f - alpha_env * f
     elif primary.startswith("POLICY_"):
         f = f - alpha * f
-    return float(np.clip(f, 0.0, 1.0))
+    return float(np.clip(f, 0.1, 0.9))

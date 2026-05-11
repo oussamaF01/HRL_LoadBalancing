@@ -1,0 +1,51 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">
+    <person id="person0" depart="5.00">
+        <personTrip from="48176267#10" to="315751667#2" walkFactor="0.75" />
+    </person>
+    <person id="person1" depart="24.00">
+        <personTrip from="-315759080#2" to="osm_extra:1006459716" walkFactor="0.75" />
+    </person>
+    <person id="person2" depart="127.00">
+        <personTrip from="229347109#1" to="-155061537#0" walkFactor="0.75" />
+    </person>
+    <person id="person3" depart="182.00">
+        <personTrip from="1022951934#1" to="-81240303#1" walkFactor="0.75" />
+    </person>
+    <person id="person4" depart="205.00">
+        <personTrip from="osm_extra:1192156297" to="osm_extra:1006459716" walkFactor="0.75" />
+    </person>
+    <person id="person5" depart="526.00">
+        <personTrip from="osm_extra:740027443" to="317663646#1" walkFactor="0.75" />
+    </person>
+    <person id="person6" depart="535.00">
+        <personTrip from="osm_extra:1387843847" to="-34464972#2" walkFactor="0.75" />
+    </person>
+    <person id="person7" depart="861.00">
+        <personTrip from="-367347071#2" to="283269037#0" walkFactor="0.75" />
+    </person>
+    <person id="person8" depart="921.00">
+        <personTrip from="osm_extra:1006675577" to="-26140198#10" walkFactor="0.75" />
+    </person>
+    <person id="person9" depart="930.00">
+        <personTrip from="1285638960" to="-155061537#2" walkFactor="0.75" />
+    </person>
+    <person id="person10" depart="1026.00">
+        <personTrip from="osm_extra:969874414" to="osm_extra:1006459711" walkFactor="0.75" />
+    </person>
+    <person id="person11" depart="1138.00">
+        <personTrip from="367347071#1" to="-205034879#0" walkFactor="0.75" />
+    </person>
+    <person id="person12" depart="1738.00">
+        <personTrip from="-317875314#6" to="-283269040" walkFactor="0.75" />
+    </person>
+    <person id="person13" depart="1918.00">
+        <personTrip from="-30718908#4" to="osm_extra:607124757" walkFactor="0.75" />
+    </person>
+    <person id="person14" depart="2157.00">
+        <personTrip from="-227819930#2" to="osm_extra:317809243" walkFactor="0.75" />
+    </person>
+    <person id="person15" depart="2450.00">
+        <personTrip from="-601079037" to="-317663646#0" walkFactor="0.75" />
+    </person>
+</routes>

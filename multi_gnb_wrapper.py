@@ -142,6 +142,7 @@ class MultiGNBWrapper(gym.Env):
         self.sumo_auto_add_ues = bool(sumo_auto_add_ues)
         self.sumo_vehicle_slice_type = str(sumo_vehicle_slice_type)
         self.sumo_person_slice_type = str(sumo_person_slice_type)
+        self.sumo_label = f"multignb_{id(self)}"
         self.sumo = None
         self._sumo_entity_to_ue_id: Dict[str, int] = {}
         self.use_mcs_scheduler = True
@@ -612,6 +613,7 @@ class MultiGNBWrapper(gym.Env):
             config_path=self.sumo_config_path,
             sumo_binary=self.sumo_binary,
             port=self.sumo_port,
+            label=self.sumo_label,
         )
         self.sumo.start()
 

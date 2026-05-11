@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">
+    <vType id="vehicles_night_0__passenger" vClass="passenger" speedFactor="0.95" sigma="0.20" />
+    <vType id="vehicles_night_1__passenger" vClass="passenger" speedFactor="0.95" sigma="0.20" />
+    <vType id="vehicles_night_2__passenger" vClass="passenger" speedFactor="0.95" sigma="0.20" />
+    <trip id="trip0" type="vehicles_night_0__passenger" depart="6.00" from="-984435670#2" to="-1282385134" />
+    <trip id="trip1" type="vehicles_night_0__passenger" depart="33.00" from="144061668#1" to="25693690" />
+    <trip id="trip2" type="vehicles_night_0__passenger" depart="125.00" from="3812483#0" to="365018751" />
+    <trip id="trip3" type="vehicles_night_0__passenger" depart="126.00" from="55971658#1" to="-3810596#1" />
+    <trip id="trip4" type="vehicles_night_0__passenger" depart="145.00" from="4645416" to="-3810596#0" />
+    <trip id="trip5" type="vehicles_night_0__passenger" depart="148.00" from="1285216793" to="365018751" />
+    <trip id="trip6" type="vehicles_night_0__passenger" depart="169.00" from="30923288#1" to="4645411#0" />
+    <trip id="trip7" type="vehicles_night_0__passenger" depart="174.00" from="-163316371#2" to="25695601#0" />
+    <trip id="trip8" type="vehicles_night_0__passenger" depart="203.00" from="-30750673#8" to="967098924#1" />
+    <trip id="trip9" type="vehicles_night_0__passenger" depart="223.00" from="30750673#2" to="1265196809#1" />
+    <trip id="trip10" type="vehicles_night_0__passenger" depart="248.00" from="-1352950489" to="27500839#2" />
+    <trip id="trip11" type="vehicles_night_0__passenger" depart="259.00" from="-30750673#0" to="-30750673#1" />
+    <trip id="trip12" type="vehicles_night_1__passenger" depart="335.00" from="-47722591#0" to="73260237#1" />
+    <trip id="trip13" type="vehicles_night_1__passenger" depart="369.00" from="32209559" to="31159272" />
+    <trip id="trip14" type="vehicles_night_1__passenger" depart="379.00" from="143927075" to="23457653#0" />
+    <trip id="trip15" type="vehicles_night_1__passenger" depart="545.00" from="-984435670#1" to="102602042" />
+    <trip id="trip16" type="vehicles_night_1__passenger" depart="613.00" from="-3926353#0" to="30750673#3" />
+    <trip id="trip17" type="vehicles_night_1__passenger" depart="625.00" from="-3926353#0" to="4645376#0" />
+    <trip id="trip18" type="vehicles_night_1__passenger" depart="649.00" from="3810596#3" to="-30750673#6" />
+    <trip id="trip19" type="vehicles_night_1__passenger" depart="728.00" from="23457653#1" to="31159272" />
+    <trip id="trip20" type="vehicles_night_1__passenger" depart="740.00" from="-257683431#2" to="-143888341#1" />
+    <trip id="trip21" type="vehicles_night_1__passenger" depart="893.00" from="-163316371#4" to="4564482#1" />
+    <trip id="trip22" type="vehicles_night_2__passenger" depart="923.00" from="1285216796" to="30750546#1" />
+    <trip id="trip23" type="vehicles_night_2__passenger" depart="1126.00" from="1282385134" to="-30750673#6" />
+    <trip id="trip24" type="vehicles_night_2__passenger" depart="1144.00" from="482811880#3" to="1285216787" />
+    <trip id="trip25" type="vehicles_night_2__passenger" depart="1206.00" from="38332821#0" to="145571054#1" />
+    <trip id="trip26" type="vehicles_night_2__passenger" depart="1277.00" from="3792252" to="4645446#1" />
+    <trip id="trip27" type="vehicles_night_2__passenger" depart="1308.00" from="30923286#1" to="365018750#2" />
+    <trip id="trip28" type="vehicles_night_2__passenger" depart="1636.00" from="247649057" to="55971658#1" />
+    <trip id="trip29" type="vehicles_night_2__passenger" depart="1831.00" from="4645409#1" to="148121797" />
+    <trip id="trip30" type="vehicles_night_2__passenger" depart="1989.00" from="-30750673#8" to="30063803#1" />
+    <trip id="trip31" type="vehicles_night_2__passenger" depart="2152.00" from="30063803#0" to="30932612" />
+    <trip id="trip32" type="vehicles_night_2__passenger" depart="2190.00" from="1012878038" to="-148121814" />
+    <trip id="trip33" type="vehicles_night_2__passenger" depart="2230.00" from="-25693733#2" to="73260237#3" />
+    <trip id="trip34" type="vehicles_night_2__passenger" depart="2354.00" from="247649058#1" to="-3926024#4" />
+    <trip id="trip35" type="vehicles_night_2__passenger" depart="2386.00" from="-47722591#1" to="1102913089" />
+</routes>
