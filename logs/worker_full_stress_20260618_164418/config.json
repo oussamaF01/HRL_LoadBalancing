@@ -1,0 +1,29 @@
+{
+  "scenario": "full_stress",
+  "total_steps": 500000,
+  "episode_steps": 200,
+  "lr": 0.0003,
+  "n_steps": 2048,
+  "batch_size": 256,
+  "n_epochs": 10,
+  "gamma": 0.99,
+  "gae_lambda": 0.95,
+  "clip_range": 0.2,
+  "ent_coef": 0.01,
+  "net_arch": [
+    256,
+    256
+  ],
+  "city": "muncgin_city",
+  "profile": "midday",
+  "group_size": 5,
+  "max_cands": 3,
+  "w_ho": 0.1,
+  "w_overload": 0.5,
+  "seed": 42,
+  "ckpt_freq": 50000,
+  "resume": null,
+  "verbose": 1,
+  "log_dir": "logs/worker_full_stress_20260618_164418",
+  "timestamp": "20260618_164418"
+}

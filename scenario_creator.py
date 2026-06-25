@@ -12,7 +12,7 @@ from node_b import NodeB
 from slice_l1 import SliceL1eMBB, SliceL1mMTC, SliceL1URLLC
 from slice_ran import SliceRANmMTC, SliceRANeMBB, SliceRANURLC
 from schedulers import ProportionalFair
-from channel_models import SINRSelectiveFading, MCSCodeset
+from channel_models import DATASET_DIR, SINRSelectiveFading, MCSCodeset
 from kbrl_control import KBRL_Control, Learner
 from algorithms.kernel import GaussianKernel
 from algorithms.projectron import SVvariable, Projectron
@@ -206,7 +206,12 @@ def _build_slices_l1(
 
     snr_generator = SINRSelectiveFading(rng, propagation_type, n_prbs=n_prbs)
     mcs_codeset = MCSCodeset()
-    scheduler = ProportionalFair(mcs_codeset)
+    urllc_mcs_codeset = MCSCodeset(DATASET_DIR / "mcs_codeset_urllc.csv")
+    scheduler = ProportionalFair(
+        mcs_codeset,
+        mcs_codesets_by_slice={"URLLC": urllc_mcs_codeset},
+    )
+    urllc_scheduler = ProportionalFair(urllc_mcs_codeset)
     user_counter = count()
 
     slices_l1 = []
@@ -228,7 +233,7 @@ def _build_slices_l1(
 
         for id_ in range(n_urllc):
             slices_ran_urllc = [new_slice_urllc(id_, rng, user_counter)]
-            slices_l1.append(mark_mobile_l1(SliceL1URLLC(rng, snr_generator, 15, slices_ran_urllc, scheduler)))
+            slices_l1.append(mark_mobile_l1(SliceL1URLLC(rng, snr_generator, 15, slices_ran_urllc, urllc_scheduler)))
     else:
         if n_embb > 0:
             slices_ran_embb = [new_slice_embb(id_, rng, user_counter) for id_ in range(n_embb)]
@@ -240,7 +245,7 @@ def _build_slices_l1(
 
         if n_urllc > 0:
             slices_ran_urllc = [new_slice_urllc(id_, rng, user_counter) for id_ in range(n_urllc)]
-            slices_l1.append(mark_mobile_l1(SliceL1URLLC(rng, snr_generator, 15, slices_ran_urllc, scheduler)))
+            slices_l1.append(mark_mobile_l1(SliceL1URLLC(rng, snr_generator, 15, slices_ran_urllc, urllc_scheduler)))
 
     return slices_l1, n_prbs
 

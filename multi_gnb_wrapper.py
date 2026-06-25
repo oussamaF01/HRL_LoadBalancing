@@ -1039,7 +1039,7 @@ class MultiGNBWrapper(gym.Env):
             return True
 
         try:
-            from channel_models import MCSCodeset
+            from channel_models import DATASET_DIR, MCSCodeset
             from schedulers import ProportionalFair
         except Exception:
             self.use_mcs_scheduler = False
@@ -1047,12 +1047,14 @@ class MultiGNBWrapper(gym.Env):
             return False
 
         self._mcs_codeset = MCSCodeset()
+        urllc_mcs_codeset = MCSCodeset(DATASET_DIR / "mcs_codeset_urllc.csv")
         self._pf_scheduler = ProportionalFair(
             self._mcs_codeset,
             granularity=2,
             slot_length=self.step_dt,
+            mcs_codesets_by_slice={"URLLC": urllc_mcs_codeset},
         )
-        self._last_scheduler_mode = "mcs_pf_csv_fading"
+        self._last_scheduler_mode = "mcs_pf_csv_fading_slice_mcs"
         return True
 
     def _ensure_fading_samples(self, n_prbs: int):
@@ -1654,13 +1656,17 @@ class MultiGNBWrapper(gym.Env):
                 except Exception:
                     pass
 
+        # PRB allocation always sums to total_prbs (PF fair-share), so
+        # used_prbs / total_prbs = 1.0 regardless of UE count — useless as a
+        # load signal.  Use UE count relative to a capacity reference instead.
         total_prbs = max(int(getattr(gnb, "n_prbs", 1)), 1)
-        used_prbs = 0
-        for ue in self._ues.values():
-            if ue.serving_gnb == gnb_id and ue.connected:
-                used_prbs += int(max(ue.prbs, 0))
-
-        return self._clip01(used_prbs / total_prbs)
+        n_attached = sum(
+            1 for ue in self._ues.values()
+            if ue.serving_gnb == gnb_id and getattr(ue, "connected", True)
+        )
+        # Reference: 15 PRBs per UE → saturated at n_prbs/15 UEs
+        ref = max(total_prbs / 15.0, 1.0)
+        return self._clip01(n_attached / ref)
 
     def _estimate_bits_for_ue(self, ue: UE, sinr_db: float, prbs: int, gnb) -> int:
         sinr_linear = max(10.0 ** (sinr_db / 10.0), 1e-6)
