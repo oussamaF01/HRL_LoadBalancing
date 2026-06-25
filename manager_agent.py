@@ -3,9 +3,9 @@
 """
 High-level HRL manager for slice-aware multi-UE reassociation.
 
-The manager observes a fixed-size table of UE features, emits UE scores,
-group-size logits, and worker-mode logits, then delegates one selected UE group
-to WorkerEnv.
+The manager observes a fixed-size table of UE features and emits one score per
+visible UE. The top group of 5 UEs is reassociated with the best available
+serving gNB candidate when that move is predicted to improve the network.
 """
 from __future__ import annotations
 
@@ -17,15 +17,8 @@ import gymnasium as gym
 import numpy as np
 from stable_baselines3.common.callbacks import BaseCallback
 
-from worker_env import LOAD_MAX, MODE_NAMES, SLICE_SLA, WorkerEnv, WorkerMode
-
-
-MANAGER_WORKER_MODES = [
-    WorkerMode.THROUGHPUT_REPAIR,
-    WorkerMode.LATENCY_PROTECT,
-    WorkerMode.CONNECTIVITY_RESTORE,
-    WorkerMode.LOAD_OFFLOAD,
-]
+from reassociation_heuristic import CandidateReassociationHeuristic
+from worker_env import LOAD_MAX, SLICE_SLA
 
 MANAGER_PER_UE_DIM = 16
 
@@ -33,11 +26,10 @@ MANAGER_PER_UE_DIM = 16
 @dataclass
 class ManagerConfig:
     max_manager_ues: int = 64
-    max_group_size: int = 5
+    group_size: int = 5
     score_decay: float = 0.95
     selection_tau: float = 0.5
     handover_penalty: float = 0.01
-    worker_horizon: int = 1
     stochastic_selection: bool = True
 
 
@@ -147,9 +139,7 @@ class HRLManagerEnv(gym.Env):
     Manager-level Gymnasium environment.
 
     Action layout:
-        [UE score logits for max_manager_ues,
-         group-size logits for K=1..Kmax,
-         mode logits for MANAGER_WORKER_MODES]
+        [UE score logits for max_manager_ues]
 
     Observation layout, repeated per visible UE:
         [queue_n, tput_n, delay_n, sinr_n, serving_load, best_gain_n,
@@ -163,27 +153,20 @@ class HRLManagerEnv(gym.Env):
     def __init__(
         self,
         base_env,
-        worker_model=None,
         config: ManagerConfig = ManagerConfig(),
         seed: int = 42,
     ):
         super().__init__()
         self.base_env = getattr(base_env, "unwrapped", base_env)
-        self.worker_model = worker_model
         self.config = config
         self.rng = np.random.default_rng(seed)
-        self.worker_env = WorkerEnv(
+        self.reassociation_heuristic = CandidateReassociationHeuristic(
             self.base_env,
-            group_size=self.config.max_group_size,
+            max_candidates=3,
         )
 
         self.per_ue_dim = MANAGER_PER_UE_DIM
-        self.mode_dim = len(MANAGER_WORKER_MODES)
-        self.action_dim = (
-            self.config.max_manager_ues
-            + self.config.max_group_size
-            + self.mode_dim
-        )
+        self.action_dim = self.config.max_manager_ues
         self.observation_space = gym.spaces.Box(
             low=-1e9,
             high=1e9,
@@ -232,12 +215,7 @@ class HRLManagerEnv(gym.Env):
         action = np.nan_to_num(action[: self.action_dim], nan=0.0, posinf=10.0, neginf=-10.0)
 
         ue_logits = action[: self.config.max_manager_ues]
-        k_logits_start = self.config.max_manager_ues
-        k_logits = action[k_logits_start:k_logits_start + self.config.max_group_size]
-        mode_logits = action[k_logits_start + self.config.max_group_size:]
-
-        k = int(np.argmax(k_logits)) + 1
-        k = min(k, len(ranked_ues), self.config.max_group_size)
+        k = min(int(self.config.group_size), len(ranked_ues))
 
         visible_scores = ue_logits[: len(ranked_ues)]
         for ue, raw_score in zip(ranked_ues, visible_scores):
@@ -251,7 +229,6 @@ class HRLManagerEnv(gym.Env):
         selected_indices = self._select_group_indices(smoothed, k)
         selected_ues = [ranked_ues[i] for i in selected_indices]
         selected_ids = [int(ue.id) for ue in selected_ues]
-        mode = MANAGER_WORKER_MODES[int(np.argmax(mode_logits[: self.mode_dim]))]
 
         utility_before, before_components = compute_global_utility(
             self.base_env,
@@ -261,8 +238,9 @@ class HRLManagerEnv(gym.Env):
         )
         handovers_before = len(getattr(self.base_env, "handover_events", []))
 
-        worker_info = self._run_worker_for_group(selected_ids, mode)
-        for uid, hint in worker_info.get("feasibility_hints", {}).items():
+        reassociation_info = self.reassociation_heuristic.apply(selected_ids)
+        self._advance_world()
+        for uid, hint in reassociation_info.get("feasibility_hints", {}).items():
             self.feasibility_hints[int(uid)] = float(hint)
 
         handovers_after = len(getattr(self.base_env, "handover_events", []))
@@ -287,10 +265,9 @@ class HRLManagerEnv(gym.Env):
             "global_utility": float(utility_after),
             "manager_reward": reward,
             "selected_ue_ids": selected_ids,
-            "selected_mode": MODE_NAMES[mode],
             "group_size": int(k),
             "handover_delta": int(handover_delta),
-            "worker_info": worker_info,
+            "reassociation_info": reassociation_info,
             "utility_components_before": before_components,
             "utility_components_after": after_components,
         }
@@ -335,51 +312,6 @@ class HRLManagerEnv(gym.Env):
 
         probs = _softmax(smoothed_scores, tau=self.config.selection_tau)
         return list(self.rng.choice(n, size=k, replace=False, p=probs))
-
-    def _run_worker_for_group(self, ue_ids: List[int], mode: WorkerMode) -> Dict:
-        self.worker_env.set_task(ue_ids=ue_ids, mode=mode)
-        obs, _info = self.worker_env.reset()
-
-        final_info: Dict = {}
-        for _ in range(max(1, int(self.config.worker_horizon))):
-            if self.worker_model is not None:
-                action, _ = self.worker_model.predict(obs, deterministic=True)
-            else:
-                action = self._heuristic_worker_action()
-            obs, _reward, terminated, truncated, final_info = self.worker_env.step(action)
-            if terminated or truncated:
-                break
-
-        known_ids = {ue.id for ue in self.base_env.get_all_ues()}
-        final_info = dict(final_info)
-        final_info["feasibility_hints"] = {
-            int(uid): self._best_candidate_feasibility(self.base_env.get_ue(int(uid)))
-            for uid in ue_ids
-            if int(uid) in known_ids
-        }
-        return final_info
-
-    def _heuristic_worker_action(self) -> np.ndarray:
-        actions = np.zeros(self.config.max_group_size, dtype=int)
-        for idx, uid in enumerate(self.worker_env.task_ue_ids[: self.config.max_group_size]):
-            try:
-                ue = self.base_env.get_ue(uid)
-            except (KeyError, AttributeError):
-                continue
-
-            candidates = self.worker_env._candidates.get(uid, [])
-            serving_id = getattr(ue, "serving_gnb", None)
-            alternatives = [g for g in candidates if serving_id is None or g.id != serving_id]
-
-            best_action = 0
-            best_score = 0.0
-            for action_idx, gnb in enumerate(alternatives[: self.worker_env.max_cands], start=1):
-                score = self._candidate_score_for_mode(ue, gnb, self.worker_env.task_mode)
-                if score > best_score:
-                    best_score = score
-                    best_action = action_idx
-            actions[idx] = int(best_action)
-        return actions
 
     def _build_manager_observation(self) -> np.ndarray:
         rows = [self._ue_manager_features(ue) for ue in self._rank_visible_ues()]
@@ -470,27 +402,14 @@ class HRLManagerEnv(gym.Env):
         }
 
     def _best_candidate_feasibility(self, ue) -> float:
-        return float(self._best_candidate_features(ue)["feasibility"])
+        return float(self.reassociation_heuristic.feasibility(ue))
 
-    def _candidate_score_for_mode(self, ue, gnb, mode: WorkerMode) -> float:
-        current_sinr = self._safe_sinr(ue)
-        target_sinr = float(self.base_env._get_sinr_db(gnb, ue))
-        if not np.isfinite(target_sinr):
-            return 0.0
-
-        gain = (target_sinr - current_sinr) / 30.0
-        target_load = float(self.base_env._estimate_gnb_load(gnb.id))
-        current_load = self._serving_load(ue)
-        load_gain = current_load - target_load
-        capacity = self._est_capacity(gnb, target_sinr)
-
-        if mode == WorkerMode.LOAD_OFFLOAD:
-            return float(load_gain)
-        if mode == WorkerMode.LATENCY_PROTECT:
-            return float(0.7 * load_gain + 0.3 * max(gain, 0.0))
-        if mode == WorkerMode.CONNECTIVITY_RESTORE:
-            return float(max(gain, 0.0) + capacity)
-        return float(0.7 * max(gain, 0.0) + 0.3 * capacity)
+    def _advance_world(self) -> None:
+        self.base_env._step_count += 1
+        self.base_env._advance_gnbs()
+        self.base_env._advance_mobility()
+        self.base_env._run_radio_substeps()
+        self.base_env._refresh_control_batch()
 
     def _est_capacity(self, gnb, sinr_db: float) -> float:
         if gnb is None or not np.isfinite(sinr_db):
